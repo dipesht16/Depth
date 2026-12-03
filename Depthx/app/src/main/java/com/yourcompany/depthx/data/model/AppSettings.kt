@@ -1,0 +1,45 @@
+package com.yourcompany.depthx.data.model
+
+import android.content.Context
+
+/**
+ * App-wide preferences stored in SharedPreferences.
+ */
+data class AppSettings(
+    val qualityPreset: String = "balanced", // "high" | "balanced" | "battery_saver"
+    val updateEveryMinute: Boolean = true,
+    val use24Hour: Boolean = true,
+    val showGrid: Boolean = false,
+    val hasSeenOnboarding: Boolean = false
+) {
+    fun save(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_QUALITY_PRESET, qualityPreset)
+            .putBoolean(KEY_UPDATE_EVERY_MINUTE, updateEveryMinute)
+            .putBoolean(KEY_USE_24_HOUR, use24Hour)
+            .putBoolean(KEY_SHOW_GRID, showGrid)
+            .putBoolean(KEY_HAS_SEEN_ONBOARDING, hasSeenOnboarding)
+            .apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "app_settings"
+        private const val KEY_QUALITY_PRESET = "quality_preset"
+        private const val KEY_UPDATE_EVERY_MINUTE = "update_every_minute"
+        private const val KEY_USE_24_HOUR = "use_24hour"
+        private const val KEY_SHOW_GRID = "show_grid"
+        private const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
+
+        fun load(context: Context): AppSettings {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            return AppSettings(
+                qualityPreset = prefs.getString(KEY_QUALITY_PRESET, "balanced") ?: "balanced",
+                updateEveryMinute = prefs.getBoolean(KEY_UPDATE_EVERY_MINUTE, true),
+                use24Hour = prefs.getBoolean(KEY_USE_24_HOUR, true),
+                showGrid = prefs.getBoolean(KEY_SHOW_GRID, false),
+                hasSeenOnboarding = prefs.getBoolean(KEY_HAS_SEEN_ONBOARDING, false)
+            )
+        }
+    }
+}
