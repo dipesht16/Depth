@@ -1,5 +1,8 @@
 package com.yourcompany.depthx.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,13 +30,10 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -49,12 +50,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -62,8 +68,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yourcompany.depthx.data.model.WallpaperProject
 import com.yourcompany.depthx.data.repository.ProjectRepository
+import com.yourcompany.depthx.ui.components.FrostedActionButton
 import com.yourcompany.depthx.ui.components.ProjectCard
 import com.yourcompany.depthx.ui.theme.AppColors
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,16 +84,53 @@ fun HomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val repo = remember { ProjectRepository(context) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val hazeState = remember { HazeState() }
+    val gridState = rememberLazyGridState()
 
     var projects by remember { mutableStateOf<List<WallpaperProject>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
     var sortMode by remember { mutableStateOf("recent") } // "recent" | "name"
     var showSortMenu by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<WallpaperProject?>(null) }
+    var isFabTucked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(gridState) {
+        var prevIndex = 0
+        var prevOffset = 0
+        snapshotFlow { gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                if (index == 0 && offset == 0) {
+                    isFabTucked = false
+                } else {
+                    val scrollingDown = index > prevIndex || (index == prevIndex && offset > prevOffset + 6)
+                    val scrollingUp = index < prevIndex || (index == prevIndex && offset < prevOffset - 6)
+                    if (scrollingDown) {
+                        isFabTucked = true
+                    } else if (scrollingUp) {
+                        isFabTucked = false
+                    }
+                }
+                prevIndex = index
+                prevOffset = offset
+            }
+    }
+
+    val fabTranslationY by animateFloatAsState(
+        targetValue = if (isFabTucked) with(density) { 88.dp.toPx() } else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "fabTranslationY"
+    )
+    val fabScale by animateFloatAsState(
+        targetValue = if (isFabTucked) 0.85f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "fabScale"
+    )
 
     suspend fun loadProjects() {
         val list = repo.getAllProjects()
@@ -133,20 +180,6 @@ fun HomeScreen(
                     }
                 }
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { onOpenStudio(null) },
-                containerColor = AppColors.AccentGold,
-                contentColor = Color.Black,
-                shape = CircleShape
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Create New Wallpaper",
-                    modifier = Modifier.size(28.dp)
-                )
-            }
         }
     ) { padding ->
         Box(
@@ -154,6 +187,44 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            // Atmospheric dark backdrop so the frosted glass buttons always have depth & light to refract
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = hazeState)
+                    .background(AppColors.PrimaryBg)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF283593).copy(alpha = 0.24f),
+                                Color.Transparent
+                            ),
+                            center = Offset(220f, 380f),
+                            radius = 700f
+                        )
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF6A1B9A).copy(alpha = 0.18f),
+                                Color.Transparent
+                            ),
+                            center = Offset(820f, 1250f),
+                            radius = 750f
+                        )
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF00695C).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            center = Offset(500f, 1750f),
+                            radius = 650f
+                        )
+                    )
+            )
+
             when {
                 isLoading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -161,7 +232,10 @@ fun HomeScreen(
                     }
                 }
                 projects.isEmpty() -> {
-                    EmptyProjectsState(onCreateClick = { onOpenStudio(null) })
+                    EmptyProjectsState(
+                        hazeState = hazeState,
+                        onCreateClick = { onOpenStudio(null) }
+                    )
                 }
                 else -> {
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -211,13 +285,16 @@ fun HomeScreen(
                             }
                         }
 
-                        // Project Grid
+                        // Project Grid (Haze source for bottom-right frosted FAB)
                         LazyVerticalGrid(
+                            state = gridState,
                             columns = GridCells.Fixed(2),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .hazeSource(state = hazeState)
                         ) {
                             itemsIndexed(projects, key = { _, item -> item.id }) { index, project ->
                                 ProjectCard(
@@ -251,6 +328,22 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    // Floating Frosted + Button with scroll-driven tuck/scale
+                    FrostedActionButton(
+                        icon = Icons.Rounded.Add,
+                        hazeState = hazeState,
+                        onClick = { onOpenStudio(null) },
+                        shape = CircleShape,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 16.dp, bottom = 16.dp)
+                            .graphicsLayer {
+                                translationY = fabTranslationY
+                                scaleX = fabScale
+                                scaleY = fabScale
+                            }
+                    )
                 }
             }
         }
@@ -292,7 +385,10 @@ fun HomeScreen(
 }
 
 @Composable
-private fun EmptyProjectsState(onCreateClick: () -> Unit) {
+private fun EmptyProjectsState(
+    hazeState: HazeState,
+    onCreateClick: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -342,18 +438,12 @@ private fun EmptyProjectsState(onCreateClick: () -> Unit) {
 
         Spacer(modifier = Modifier.height(32.dp))
 
-        Button(
-            onClick = onCreateClick,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AppColors.AccentGold,
-                contentColor = Color.Black
-            ),
+        FrostedActionButton(
+            text = "Create Wallpaper",
+            icon = Icons.Rounded.Add,
+            hazeState = hazeState,
             shape = RoundedCornerShape(30.dp),
-            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp)
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Create Wallpaper", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        }
+            onClick = onCreateClick
+        )
     }
 }

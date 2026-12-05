@@ -5,7 +5,7 @@ A native Android application built with **Kotlin** and **Jetpack Compose** that 
 ## Features
 
 - **AI Subject Segmentation**: Automatically isolates the foreground subject from any selected photo using **Google ML Kit Subject Segmentation** (`play-services-mlkit-subject-segmentation`).
-- **Live Wallpaper Engine**: Native Android `WallpaperService` ([`DepthWallpaperService`](Depthx/app/src/main/java/com/yourcompany/depthx/service/DepthWallpaperService.kt)) rendering layered Background → Clock → Foreground Cutout → Date HUD, synced to minute/second boundaries and midnight date rollovers.
+- **Live Wallpaper Engine**: Native Android `WallpaperService` ([`DepthWallpaperService`](app/src/main/java/com/yourcompany/depthx/service/DepthWallpaperService.kt)) rendering layered Background → Clock → Foreground Cutout → Date HUD, synced to minute/second boundaries and midnight date rollovers.
 - **Studio Editor** (6 customization tabs):
   - **Basics**: Clock font size, horizontal position, and vertical position.
   - **Typography**: 14 font families (bundled `New York` and `SF Pro` `.otf` fonts plus `Roboto`, `Outfit`, `Inter`, `Lilita One`, `Rubik`) and color swatches.
@@ -27,7 +27,6 @@ A native Android application built with **Kotlin** and **Jetpack Compose** that 
 ## Project Structure
 
 ```text
-Depthx/
 ├── app/src/main/
 │   ├── assets/fonts/          # Bundled New York & SF Pro .otf fonts
 │   ├── java/com/yourcompany/depthx/
@@ -44,10 +43,9 @@ Depthx/
 
 ## Build & Run
 
-1. Open the `Depthx` directory in **Android Studio** (or build via CLI).
+1. Open this repository root in **Android Studio** (or build via CLI).
 2. Build the debug APK:
    ```bash
-   cd Depthx
    ./gradlew :app:assembleDebug
    ```
 3. Install and run on an Android device or emulator (Android 8.0 / API 26+).

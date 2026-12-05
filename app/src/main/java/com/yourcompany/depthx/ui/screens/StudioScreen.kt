@@ -6,9 +6,14 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -42,18 +48,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,15 +67,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.model.WallpaperConfig
 import com.yourcompany.depthx.data.model.WallpaperData
@@ -89,6 +107,9 @@ import com.yourcompany.depthx.ui.components.WallpaperPreview
 import com.yourcompany.depthx.ui.components.renderProjectThumbnail
 import com.yourcompany.depthx.ui.theme.AppColors
 import com.yourcompany.depthx.ui.theme.FontHelper
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -123,6 +144,22 @@ fun StudioScreen(
     var showNoSubjectDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+    val hazeState = remember { HazeState() }
+    val tabScrollState = rememberScrollState()
+    val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val density = LocalDensity.current
+
+    var isDraggingPill by remember { mutableStateOf(false) }
+    var dragPillCenterX by remember { mutableFloatStateOf(0f) }
+    var tabViewportWidthPx by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(selectedTabIndex, tabBounds[selectedTabIndex]) {
+        val bounds = tabBounds[selectedTabIndex] ?: return@LaunchedEffect
+        if (!isDraggingPill) {
+            val targetScroll = (bounds.first - 140f).roundToInt().coerceAtLeast(0)
+            tabScrollState.animateScrollTo(targetScroll)
+        }
+    }
 
     val tabs = remember {
         listOf("Basics", "Typography", "Effects", "Transform", "Date", "Date Settings")
@@ -326,103 +363,308 @@ fun StudioScreen(
             )
         }
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Section 1: Phone Preview Area
+            // Subtle dark atmospheric backdrop behind Studio controls for realistic glass refraction
             Box(
                 modifier = Modifier
-                    .height(380.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .clickable(enabled = !isLoading) { onOpenPreview() },
-                contentAlignment = Alignment.Center
-            ) {
-                WallpaperPreview(
-                    data = wallpaperData,
-                    config = wallpaperConfig,
-                    showFrame = true,
-                    showGrid = appSettings.showGrid
+                    .fillMaxSize()
+                    .hazeSource(state = hazeState)
+                    .background(AppColors.PrimaryBg)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF283593).copy(alpha = 0.18f),
+                                Color.Transparent
+                            ),
+                            center = Offset(200f, 1100f),
+                            radius = 650f
+                        )
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF6A1B9A).copy(alpha = 0.14f),
+                                Color.Transparent
+                            ),
+                            center = Offset(850f, 1500f),
+                            radius = 700f
+                        )
+                    )
+            )
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Section 1: Phone Preview Area
+                Box(
+                    modifier = Modifier
+                        .height(380.dp)
+                        .align(Alignment.CenterHorizontally)
+                        .clickable(enabled = !isLoading) { onOpenPreview() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    WallpaperPreview(
+                        data = wallpaperData,
+                        config = wallpaperConfig,
+                        showFrame = true,
+                        showGrid = appSettings.showGrid
+                    )
+
+                    if (hasImage) {
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 12.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Fullscreen, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Tap to Preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    if (isLoading) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = AppColors.AccentGold)
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(loadingText, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Outer Rounded Crystal-Clear Glass Container with 2 nested boxes (Tab Bar + Settings)
+                val outerShape = RoundedCornerShape(28.dp)
+                val innerShape = RoundedCornerShape(20.dp)
+                val outerBorder = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.34f),
+                        Color.White.copy(alpha = 0.10f),
+                        Color.White.copy(alpha = 0.18f)
+                    )
+                )
+                val innerBorder = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.08f)
+                    )
                 )
 
-                if (hasImage) {
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 12.dp)
-                            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Rounded.Fullscreen, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Tap to Preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                        .clip(outerShape)
+                        .hazeEffect(state = hazeState) {
+                            backgroundColor = Color.Black.copy(alpha = 0.01f)
+                            blurRadius = 24.dp
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.05f),
+                                    Color.White.copy(alpha = 0.02f)
+                                )
+                            ),
+                            outerShape
+                        )
+                        .border(width = 0.8.dp, brush = outerBorder, shape = outerShape)
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Top Nested Rounded Box: Crystal-Clear Draggable Glass Tab Bar
+                    val activeBounds = tabBounds[selectedTabIndex] ?: (0f to 0f)
+                    val pillTargetX = if (isDraggingPill) {
+                        (dragPillCenterX - activeBounds.second / 2f)
+                            .coerceIn(0f, (tabBounds.values.maxOfOrNull { it.first + it.second } ?: 0f) - activeBounds.second)
+                    } else {
+                        activeBounds.first
                     }
-                }
+                    val animatedPillX by animateFloatAsState(
+                        targetValue = pillTargetX,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "pillX"
+                    )
+                    val animatedPillWidth by animateFloatAsState(
+                        targetValue = activeBounds.second,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "pillWidth"
+                    )
 
-                if (isLoading) {
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(24.dp)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .clip(innerShape)
+                            .background(Color.White.copy(alpha = 0.03f), innerShape)
+                            .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
+                            .onPlaced { tabViewportWidthPx = it.size.width.toFloat() }
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        0.04f to Color.Black,
+                                        0.96f to Color.Black,
+                                        1f to Color.Transparent
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = AppColors.AccentGold)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(loadingText, color = Color.White, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(tabScrollState)
+                                .pointerInput(tabs.size) {
+                                    val edgeThresholdPx = with(density) { 28.dp.toPx() }
+                                    val edgeScrollStepPx = with(density) { 10.dp.toPx() }
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { startOffset ->
+                                            isDraggingPill = true
+                                            dragPillCenterX = startOffset.x
+                                        },
+                                        onHorizontalDrag = { change, _ ->
+                                            change.consume()
+                                            dragPillCenterX = change.position.x
+                                            val nearest = tabBounds.entries.minByOrNull { (_, bounds) ->
+                                                val center = bounds.first + bounds.second / 2f
+                                                abs(center - dragPillCenterX)
+                                            }?.key
+                                            if (nearest != null && nearest != selectedTabIndex) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedTabIndex = nearest
+                                            }
+                                            // Only scroll the tab bar when the dragged pill reaches the visible edges
+                                            if (tabViewportWidthPx > 0f) {
+                                                val visibleStart = tabScrollState.value.toFloat()
+                                                val visibleEnd = visibleStart + tabViewportWidthPx
+                                                if (dragPillCenterX > visibleEnd - edgeThresholdPx && tabScrollState.value < tabScrollState.maxValue) {
+                                                    scope.launch {
+                                                        tabScrollState.scrollTo(
+                                                            (tabScrollState.value + edgeScrollStepPx.roundToInt())
+                                                                .coerceAtMost(tabScrollState.maxValue)
+                                                        )
+                                                    }
+                                                } else if (dragPillCenterX < visibleStart + edgeThresholdPx && tabScrollState.value > 0) {
+                                                    scope.launch {
+                                                        tabScrollState.scrollTo(
+                                                            (tabScrollState.value - edgeScrollStepPx.roundToInt())
+                                                                .coerceAtLeast(0)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = { isDraggingPill = false },
+                                        onDragCancel = { isDraggingPill = false }
+                                    )
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            // Sliding Liquid Glass Active Pill
+                            if (animatedPillWidth > 0f) {
+                                val displayX = if (isDraggingPill) pillTargetX else animatedPillX
+                                Box(
+                                    modifier = Modifier
+                                        .offset { IntOffset(displayX.roundToInt(), 0) }
+                                        .width(with(density) { animatedPillWidth.toDp() })
+                                        .height(34.dp)
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.20f),
+                                                    Color.White.copy(alpha = 0.08f)
+                                                )
+                                            ),
+                                            RoundedCornerShape(15.dp)
+                                        )
+                                        .border(
+                                            width = 0.8.dp,
+                                            brush = Brush.verticalGradient(
+                                                listOf(
+                                                    Color.White.copy(alpha = 0.45f),
+                                                    Color.White.copy(alpha = 0.14f)
+                                                )
+                                            ),
+                                            shape = RoundedCornerShape(15.dp)
+                                        )
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                tabs.forEachIndexed { index, title ->
+                                    val selected = selectedTabIndex == index
+                                    Box(
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .onPlaced { coords ->
+                                                tabBounds[index] =
+                                                    coords.positionInParent().x to coords.size.width.toFloat()
+                                            }
+                                            .clip(RoundedCornerShape(15.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedTabIndex = index
+                                            }
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+                                            fontSize = 13.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Section 2: Scrollable TabBar (6 tabs)
-            ScrollableTabRow(
-                selectedTabIndex = selectedTabIndex,
-                containerColor = AppColors.PrimaryBg,
-                contentColor = AppColors.AccentGold,
-                edgePadding = 12.dp,
-                divider = {},
-                indicator = { tabPositions ->
-                    if (selectedTabIndex < tabPositions.size) {
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                            color = AppColors.AccentGold
-                        )
-                    }
-                }
-            ) {
-                tabs.forEachIndexed { index, title ->
-                    val selected = selectedTabIndex == index
-                    Tab(
-                        selected = selected,
-                        onClick = { selectedTabIndex = index },
-                        text = {
-                            Text(
-                                text = title,
-                                color = if (selected) AppColors.AccentGold else AppColors.TextSecondary,
-                                fontSize = 14.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                            )
+                    // Bottom Nested Rounded Box: Crystal-Clear Settings Card
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .clip(innerShape)
+                            .background(Color.White.copy(alpha = 0.03f), innerShape)
+                            .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
+                    ) {
+                        when (selectedTabIndex) {
+                            0 -> BasicsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            1 -> TypographyTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            2 -> EffectsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
                         }
-                    )
-                }
-            }
-
-            // Section 3: Tab Content
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (selectedTabIndex) {
-                    0 -> BasicsTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                    1 -> TypographyTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                    2 -> EffectsTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                    3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                    4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                    5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                    }
                 }
             }
         }
@@ -502,7 +744,6 @@ private fun BasicsTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
         DepthSliderRow(
             label = "Font Size",
             valueText = "${(config.fontSize * 100f).roundToInt()}%",
@@ -567,7 +808,6 @@ private fun TypographyTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
         StudioSectionHeader(
             title = "Font Family",
             isEnabled = isEnabled,
@@ -682,7 +922,6 @@ private fun EffectsTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
         DepthSliderRow(
             label = "Text Opacity",
             valueText = "${(config.textOpacity * 100f).roundToInt()}%",
@@ -733,7 +972,6 @@ private fun TransformTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
         DepthSliderRow(
             label = "Rotation",
             valueText = "${config.rotation.roundToInt()}°",

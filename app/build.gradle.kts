@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.mlkit.subject.segmentation)
     implementation(libs.coil.compose)
+    implementation(libs.haze)
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)

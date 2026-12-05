@@ -11,6 +11,7 @@ kotlinxCoroutinesPlayServices = "1.9.0"
 mlkitSubjectSegmentation = "16.0.0-beta1"
 coilCompose = "2.7.0"
 uiTextGoogleFonts = "1.7.8"
+haze = "1.5.2"
 junit = "4.13.2"
 
 [libraries]
@@ -31,6 +32,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutinesPlayServices" }
 mlkit-subject-segmentation = { group = "com.google.android.gms", name = "play-services-mlkit-subject-segmentation", version.ref = "mlkitSubjectSegmentation" }
 coil-compose = { group = "io.coil-kt", name = "coil-compose", version.ref = "coilCompose" }
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

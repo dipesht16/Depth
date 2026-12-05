@@ -20,6 +20,8 @@ local.properties
 *.iws
 
 # Kotlin / Java
+.kotlin/
+**/.kotlin/
 *.class
 *.log
 hs_err_pid*
