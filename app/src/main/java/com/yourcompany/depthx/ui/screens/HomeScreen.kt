@@ -80,13 +80,18 @@ import androidx.compose.ui.unit.sp
 import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.model.WallpaperProject
 import com.yourcompany.depthx.data.repository.ProjectRepository
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yourcompany.depthx.ui.components.AuroraMeshBackground
+import com.yourcompany.depthx.ui.components.LocalVitroBackdrop
+import io.github.itshedimisawi.vitro.GlassBackdrop
+import io.github.itshedimisawi.vitro.LocalGlassDarkTheme
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
+import com.yourcompany.depthx.ui.components.LiquidGlassAlertDialog
 import com.yourcompany.depthx.ui.components.FrostedActionButton
 import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.components.ProjectCard
 import com.yourcompany.depthx.ui.theme.AppColors
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -103,7 +108,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val repo = remember { ProjectRepository(context) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val backdrop = rememberLayerBackdrop()
+    val backdrop = rememberGlassBackdrop()
     val gridState = rememberLazyGridState()
 
     var projects by remember { mutableStateOf<List<WallpaperProject>>(emptyList()) }
@@ -149,12 +154,18 @@ fun HomeScreen(
 
     val fabTranslationY by animateFloatAsState(
         targetValue = if (isFabTucked) with(density) { 88.dp.toPx() } else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "fabTranslationY"
     )
     val fabScale by animateFloatAsState(
         targetValue = if (isFabTucked) 0.85f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "fabScale"
     )
 
@@ -172,10 +183,13 @@ fun HomeScreen(
         loadProjects()
     }
 
-    Scaffold(
-        containerColor = AppColors.PrimaryBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { _ ->
+    CompositionLocalProvider(
+        LocalVitroBackdrop provides backdrop
+    ) {
+        Scaffold(
+            containerColor = AppColors.PrimaryBg,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { _ ->
         Box(
             modifier = Modifier.fillMaxSize()
         ) {
@@ -183,64 +197,9 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop)
+                    .glassBackdrop(backdrop)
             ) {
-                // Slow-breathing dark aurora mesh so Liquid Glass refracts subtle living color
-                val infiniteTransition = rememberInfiniteTransition(label = "auroraMesh")
-                val drift1 by infiniteTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(14000, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "drift1"
-                )
-                val drift2 by infiniteTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(18000, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse
-                    ),
-                    label = "drift2"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(AppColors.PrimaryBg)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF283593).copy(alpha = 0.28f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(180f + drift1 * 240f, 320f + drift2 * 220f),
-                                radius = 780f
-                            )
-                        )
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF6A1B9A).copy(alpha = 0.22f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(860f - drift2 * 260f, 1180f - drift1 * 200f),
-                                radius = 820f
-                            )
-                        )
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFF00695C).copy(alpha = 0.16f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(420f + drift2 * 200f, 1680f - drift1 * 180f),
-                                radius = 720f
-                            )
-                        )
-                )
+                AuroraMeshBackground()
 
                 if (!isLoading && projects.isNotEmpty()) {
                     Column(
@@ -278,14 +237,14 @@ fun HomeScreen(
                                     containerColor = AppColors.DialogBg
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text("Recent", color = Color.White) },
+                                        text = { Text("Recent", color = AppColors.TextPrimary) },
                                         onClick = {
                                             sortMode = "recent"
                                             showSortMenu = false
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Name", color = Color.White) },
+                                        text = { Text("Name", color = AppColors.TextPrimary) },
                                         onClick = {
                                             sortMode = "name"
                                             showSortMenu = false
@@ -359,7 +318,7 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Depth Wallpaper",
-                        color = Color.White,
+                        color = AppColors.TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.3.sp
@@ -408,12 +367,12 @@ fun HomeScreen(
             }
         }
     }
+    }
 
     deleteTarget?.let { target ->
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = AppColors.DialogBg,
-            title = { Text("Delete Project", color = Color.White) },
+            title = { Text("Delete Project", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Delete \"${target.name}\"?\nThis cannot be undone.",
@@ -446,7 +405,7 @@ fun HomeScreen(
 
 @Composable
 private fun EmptyProjectsState(
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     useOpticalLens: Boolean,
     onCreateClick: () -> Unit
 ) {
@@ -482,7 +441,7 @@ private fun EmptyProjectsState(
 
         Text(
             text = "No Wallpapers Yet",
-            color = Color.White,
+            color = AppColors.TextPrimary,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )

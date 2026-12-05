@@ -188,7 +188,7 @@ fun ProjectCard(
             ) {
                 Text(
                     text = project.name,
-                    color = Color.White,
+                    color = AppColors.TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -214,7 +214,7 @@ fun ProjectCard(
             Column(modifier = Modifier.padding(bottom = 16.dp)) {
                 Text(
                     text = project.name,
-                    color = Color.White,
+                    color = AppColors.TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -252,7 +252,7 @@ private fun SheetMenuItem(
     onClick: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
-    val color = if (isDestructive) Color(0xFFFF5252) else Color.White
+    val color = if (isDestructive) Color(0xFFFF5252) else AppColors.TextPrimary
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier

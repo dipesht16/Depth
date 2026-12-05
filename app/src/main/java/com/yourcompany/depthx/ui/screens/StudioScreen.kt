@@ -58,6 +58,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -106,27 +107,25 @@ import com.yourcompany.depthx.service.DepthWallpaperService
 import com.yourcompany.depthx.ui.components.DateSettingsTabContent
 import com.yourcompany.depthx.ui.components.DateTabContent
 import com.yourcompany.depthx.ui.components.DepthSliderRow
+import com.yourcompany.depthx.ui.components.LiquidGlassAlertDialog
 import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.components.LiquidGlassPillBar
+import com.yourcompany.depthx.ui.components.LocalVitroBackdrop
 import com.yourcompany.depthx.ui.components.StudioSectionHeader
 import com.yourcompany.depthx.ui.components.StudioToggleRow
 import com.yourcompany.depthx.ui.components.UnlockControlsHint
 import com.yourcompany.depthx.ui.components.WallpaperPreview
 import com.yourcompany.depthx.ui.components.bitChordGlass
+import com.yourcompany.depthx.ui.components.liquidGlassSurface
 import com.yourcompany.depthx.ui.components.renderProjectThumbnail
 import com.yourcompany.depthx.ui.theme.AppColors
 import com.yourcompany.depthx.ui.theme.FontCategory
 import com.yourcompany.depthx.ui.theme.FontHelper
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.Shadow
+import io.github.itshedimisawi.vitro.LocalGlassDarkTheme
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,8 +165,7 @@ fun StudioScreen(
     val initialData = remember { wallpaperData }
     val initialConfig = remember { wallpaperConfig }
     val hasUnsavedChanges = wallpaperData != initialData || wallpaperConfig != initialConfig
-    val backdrop = rememberLayerBackdrop()
-    val tabBackdrop = rememberLayerBackdrop()
+    val backdrop = rememberGlassBackdrop()
     val tabScrollState = rememberScrollState()
     val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val density = LocalDensity.current
@@ -330,6 +328,9 @@ fun StudioScreen(
         }
     }
 
+    CompositionLocalProvider(
+        LocalVitroBackdrop provides backdrop
+    ) {
     Scaffold(
         containerColor = AppColors.PrimaryBg,
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -341,7 +342,7 @@ fun StudioScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop)
+                    .glassBackdrop(backdrop)
                     .background(AppColors.PrimaryBg)
             ) {
                 val origPath = wallpaperData.originalImagePath
@@ -428,7 +429,7 @@ fun StudioScreen(
 
                     Text(
                         text = if (existingProject != null) "Edit Project" else "Studio",
-                        color = Color.White,
+                        color = AppColors.TextPrimary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -576,48 +577,14 @@ fun StudioScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Outer Rounded Glass Container (BitChord LiquidGlass.kt Apple-matched tuning)
-                val outerShape = RoundedCornerShape(28.dp)
-                val innerShape = RoundedCornerShape(20.dp)
-                val panelSurfaceTint = Color(0xFF121212).copy(alpha = 0.40f)
-                val innerBorder = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.05f)
-                    )
-                )
+                val innerShape = RoundedCornerShape(22.dp)
 
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { outerShape },
-                            effects = {
-                                colorControls(saturation = 1.5f)
-                                if (appSettings.liquidGlassLens) {
-                                    blur(8f.dp.toPx())
-                                    lens(
-                                        refractionHeight = 24f.dp.toPx(),
-                                        refractionAmount = 24f.dp.toPx(),
-                                        depthEffect = true,
-                                        chromaticAberration = true
-                                    )
-                                } else {
-                                    blur(16f.dp.toPx())
-                                }
-                            },
-                            highlight = { Highlight.Default },
-                            shadow = { Shadow.Default },
-                            onDrawSurface = {
-                                drawRect(color = panelSurfaceTint, size = size)
-                            }
-                        )
-                        .clip(outerShape)
-                        .padding(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     // Top Nested Rounded Box: Crystal-Clear Draggable Glass Tab Bar
                     val activeBounds = tabBounds[selectedTabIndex] ?: (0f to 0f)
@@ -652,9 +619,13 @@ fun StudioScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
+                            .bitChordGlass(
+                                backdrop = backdrop,
+                                shape = innerShape,
+                                useOpticalLens = appSettings.liquidGlassLens,
+                                surfaceAlpha = 0.22f
+                            )
                             .clip(innerShape)
-                            .background(Color.White.copy(alpha = 0.03f), innerShape)
-                            .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
                             .onPlaced { tabViewportWidthPx = it.size.width.toFloat() }
                             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                             .drawWithContent {
@@ -773,7 +744,7 @@ fun StudioScreen(
                                     ) {
                                         Text(
                                             text = title,
-                                            color = if (selected) Color.White else Color.White.copy(alpha = 0.65f),
+                                            color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
                                             fontSize = 13.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1
@@ -784,14 +755,18 @@ fun StudioScreen(
                         }
                     }
 
-                    // Reset action inside the Editor Panel (far away from Save/Apply)
+                    // Reset action beside the Tab Bar
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(innerShape)
-                            .background(Color.White.copy(alpha = 0.04f), innerShape)
-                            .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
+                            .bitChordGlass(
+                                backdrop = backdrop,
+                                shape = CircleShape,
+                                useOpticalLens = appSettings.liquidGlassLens,
+                                surfaceAlpha = 0.22f
+                            )
+                            .clip(CircleShape)
                             .clickable(enabled = !isLoading) {
                                 if (!hasImage) {
                                     scope.launch { snackbarHostState.showSnackbar("No image is currently selected.") }
@@ -803,40 +778,46 @@ fun StudioScreen(
                         Icon(
                             Icons.Rounded.Refresh,
                             contentDescription = "Reset Settings",
-                            tint = if (hasImage) Color.White else Color.White.copy(alpha = 0.35f),
+                            tint = if (hasImage) AppColors.TextPrimary else AppColors.TextMuted,
                             modifier = Modifier.size(19.dp)
                         )
                     }
                     }
 
-                    // Bottom Nested Rounded Box: Crystal-Clear Settings Card
+                    // Bottom Liquid Glass Settings Card
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
+                            .bitChordGlass(
+                                backdrop = backdrop,
+                                shape = innerShape,
+                                useOpticalLens = appSettings.liquidGlassLens,
+                                surfaceAlpha = 0.22f
+                            )
                             .clip(innerShape)
-                            .background(Color.White.copy(alpha = 0.03f), innerShape)
-                            .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
                     ) {
-                        when (selectedTabIndex) {
-                            0 -> BasicsTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            1 -> TypographyTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            2 -> EffectsTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
-                            5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                        CompositionLocalProvider(LocalVitroBackdrop provides null) {
+                            when (selectedTabIndex) {
+                                0 -> BasicsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                                1 -> TypographyTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                                2 -> EffectsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                                3 -> TransformTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                                4 -> DateTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                                5 -> DateSettingsTabContent(wallpaperConfig, hasImage, onConfigChanged)
+                            }
                         }
                     }
                 }
             }
         }
     }
+    }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            containerColor = AppColors.SecondaryBg,
-            title = { Text("Discard Changes?", color = Color.White) },
+            title = { Text("Discard Changes?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "You have unsaved edits. Leave Studio and discard them?",
@@ -862,10 +843,9 @@ fun StudioScreen(
     }
 
     if (showNoSubjectDialog) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showNoSubjectDialog = false },
-            containerColor = AppColors.SecondaryBg,
-            title = { Text("No Subject Detected", color = Color.White, fontWeight = FontWeight.Bold) },
+            title = { Text("No Subject Detected", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "ML Kit could not detect a clear foreground subject in this photo. " +
@@ -883,10 +863,9 @@ fun StudioScreen(
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showResetDialog = false },
-            containerColor = AppColors.SecondaryBg,
-            title = { Text("Reset Studio", color = Color.White) },
+            title = { Text("Reset Studio", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Are you sure you want to reset and clear the selected image?",
@@ -1035,21 +1014,20 @@ private fun TypographyTabContent(
                 val isCatSelected = selectedCategory == category
                 Box(
                     modifier = Modifier
-                        .alpha(if (isEnabled) 1f else 0.5f)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (isCatSelected) AppColors.AccentGold.copy(alpha = 0.18f) else AppColors.CardBg
+                        .height(34.dp)
+                        .then(
+                            if (category == FontCategory.FAVORITES) Modifier.width(44.dp) else Modifier
                         )
-                        .border(
-                            width = 1.dp,
-                            color = if (isCatSelected) AppColors.AccentGold else AppColors.BorderDark,
-                            shape = RoundedCornerShape(50)
+                        .alpha(if (isEnabled) 1f else 0.5f)
+                        .liquidGlassSurface(
+                            shape = RoundedCornerShape(50),
+                            isSelected = isCatSelected
                         )
                         .clickable(enabled = isEnabled) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             selectedCategory = category
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = if (category == FontCategory.FAVORITES) 0.dp else 14.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (category == FontCategory.FAVORITES) {
@@ -1062,15 +1040,15 @@ private fun TypographyTabContent(
                             contentDescription = "Favorites",
                             tint = when {
                                 isCatSelected -> Color(0xFFFF4D6D)
-                                favoriteIds.isNotEmpty() -> Color(0xFFFF4D6D).copy(alpha = 0.85f)
-                                else -> Color.White.copy(alpha = 0.78f)
+                                favoriteIds.isNotEmpty() -> Color(0xFFFF4D6D).copy(alpha = 0.88f)
+                                else -> AppColors.TextSecondary
                             },
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     } else {
                         Text(
                             text = category.label,
-                            color = if (isCatSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.78f),
+                            color = if (isCatSelected) AppColors.AccentGold else AppColors.TextSecondary,
                             fontSize = 12.sp,
                             fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium
                         )
@@ -1084,13 +1062,12 @@ private fun TypographyTabContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(70.dp)
-                    .background(AppColors.CardBg, RoundedCornerShape(12.dp))
-                    .border(1.dp, AppColors.BorderDark, RoundedCornerShape(12.dp)),
+                    .liquidGlassSurface(shape = RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "Tap the heart on any font to save it here",
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = AppColors.TextSecondary,
                     fontSize = 12.sp
                 )
             }
@@ -1113,26 +1090,10 @@ private fun TypographyTabContent(
                             .width(108.dp)
                             .height(70.dp)
                             .alpha(if (isEnabled) 1f else 0.5f)
-                            .then(
-                                if (isSelected) {
-                                    Modifier.shadow(
-                                        elevation = 8.dp,
-                                        shape = RoundedCornerShape(12.dp),
-                                        ambientColor = AppColors.AccentGold.copy(alpha = 0.25f),
-                                        spotColor = AppColors.AccentGold.copy(alpha = 0.25f)
-                                    )
-                                } else Modifier
+                            .liquidGlassSurface(
+                                shape = RoundedCornerShape(14.dp),
+                                isSelected = isSelected
                             )
-                            .background(
-                                if (isSelected) AppColors.DialogBg else AppColors.CardBg,
-                                RoundedCornerShape(12.dp)
-                            )
-                            .border(
-                                width = if (isSelected) 2.dp else 1.dp,
-                                color = if (isSelected) AppColors.AccentGold else AppColors.BorderDark,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = isEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onConfigChanged(config.copy(fontFamily = activeVariant.id))
@@ -1140,7 +1101,7 @@ private fun TypographyTabContent(
                     ) {
                         Text(
                             text = "12 : 30",
-                            color = if (isSelected) AppColors.AccentGold else Color.White,
+                            color = if (isSelected) AppColors.AccentGold else AppColors.TextPrimary,
                             fontSize = 22.sp,
                             maxLines = 1,
                             fontFamily = fontFamily,
@@ -1166,7 +1127,7 @@ private fun TypographyTabContent(
                             Icon(
                                 imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
-                                tint = if (isFav) Color(0xFFFF4D6D) else Color.White.copy(alpha = 0.42f),
+                                tint = if (isFav) Color(0xFFFF4D6D) else AppColors.TextMuted,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -1179,7 +1140,7 @@ private fun TypographyTabContent(
             Spacer(modifier = Modifier.height(14.dp))
             Text(
                 text = "${selectedFamilyGroup.familyName} Styles",
-                color = Color.White.copy(alpha = 0.7f),
+                color = AppColors.TextSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
             )
@@ -1192,26 +1153,22 @@ private fun TypographyTabContent(
                     val isVarSelected = config.fontFamily == variant.id
                     Box(
                         modifier = Modifier
+                            .height(32.dp)
                             .alpha(if (isEnabled) 1f else 0.5f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isVarSelected) AppColors.AccentGold.copy(alpha = 0.18f) else AppColors.CardBg
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isVarSelected) AppColors.AccentGold else AppColors.BorderDark,
-                                shape = RoundedCornerShape(10.dp)
+                            .liquidGlassSurface(
+                                shape = RoundedCornerShape(50),
+                                isSelected = isVarSelected
                             )
                             .clickable(enabled = isEnabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onConfigChanged(config.copy(fontFamily = variant.id))
                             }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                            .padding(horizontal = 13.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = variant.label,
-                            color = if (isVarSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.85f),
+                            color = if (isVarSelected) AppColors.AccentGold else AppColors.TextPrimary.copy(alpha = 0.85f),
                             fontSize = 12.sp,
                             fontWeight = if (isVarSelected) FontWeight.SemiBold else FontWeight.Normal
                         )

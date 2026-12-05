@@ -1,13 +1,12 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "com.yourcompany.depthx"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.yourcompany.depthx"
@@ -63,7 +62,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.mlkit.subject.segmentation)
     implementation(libs.coil.compose)
-    implementation(libs.backdrop)
+    implementation(libs.vitro)
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)

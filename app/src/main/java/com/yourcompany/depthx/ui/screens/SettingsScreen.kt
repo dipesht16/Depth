@@ -24,9 +24,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NightlightRound
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
@@ -45,29 +51,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.service.FileManager
+import androidx.compose.runtime.CompositionLocalProvider
+import com.yourcompany.depthx.ui.components.AuroraMeshBackground
+import com.yourcompany.depthx.ui.components.LocalVitroBackdrop
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
+import com.yourcompany.depthx.ui.components.LiquidGlassAlertDialog
 import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
+import com.yourcompany.depthx.ui.components.LiquidGlassSwitch
+import com.yourcompany.depthx.ui.components.liquidGlassSurface
 import com.yourcompany.depthx.ui.theme.AppColors
+import com.yourcompany.depthx.ui.theme.AppThemeMode
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onThemeChanged: (String) -> Unit = {}
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val backdrop = rememberLayerBackdrop()
+    val backdrop = rememberGlassBackdrop()
 
     var settings by remember { mutableStateOf(AppSettings.load(context)) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
@@ -79,22 +99,39 @@ fun SettingsScreen(onBack: () -> Unit) {
         settings = updated
     }
 
-    Scaffold(
-        containerColor = AppColors.PrimaryBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { _ ->
+    CompositionLocalProvider(
+        LocalVitroBackdrop provides backdrop
+    ) {
+        Scaffold(
+            containerColor = AppColors.PrimaryBg,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { _ ->
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    .background(AppColors.PrimaryBg)
-                    .verticalScroll(rememberScrollState())
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(top = 68.dp, bottom = 16.dp)
+                    .glassBackdrop(backdrop)
             ) {
-            SectionTitle("Performance")
+                AuroraMeshBackground()
+                CompositionLocalProvider(LocalVitroBackdrop provides null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .statusBarsPadding()
+                            .navigationBarsPadding()
+                            .padding(top = 68.dp, bottom = 16.dp)
+                    ) {
+                        SectionTitle("Appearance")
+                        ThemeDropdownCard(
+                            selectedThemeId = settings.appTheme,
+                            onSelectTheme = { newThemeId ->
+                                updateSettings(settings.copy(appTheme = newThemeId))
+                                onThemeChanged(newThemeId)
+                            }
+                        )
+
+                        SectionTitle("Performance")
             QualityPresetCard(
                 selected = settings.qualityPreset,
                 onSelect = { updateSettings(settings.copy(qualityPreset = it)) }
@@ -148,6 +185,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             SettingsInfoCard("Package", context.packageName)
 
             Spacer(modifier = Modifier.height(40.dp))
+                    }
+                }
             }
 
             // Consistent Liquid Glass Header
@@ -168,7 +207,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
                 Text(
                     text = "Settings",
-                    color = Color.White,
+                    color = AppColors.TextPrimary,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.align(Alignment.Center)
@@ -176,12 +215,12 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
         }
     }
+    }
 
     if (showClearCacheDialog) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showClearCacheDialog = false },
-            containerColor = AppColors.DialogBg,
-            title = { Text("Clear Cache", color = Color.White) },
+            title = { Text("Clear Cache", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = { Text("This will remove temporary cached files.", color = AppColors.TextSecondary) },
             confirmButton = {
                 TextButton(
@@ -206,10 +245,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     if (showResetDialog) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showResetDialog = false },
-            containerColor = AppColors.DialogBg,
-            title = { Text("Reset Settings", color = Color.White) },
+            title = { Text("Reset Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = { Text("All customizations will be lost.", color = AppColors.TextSecondary) },
             confirmButton = {
                 TextButton(
@@ -253,8 +291,7 @@ private fun QualityPresetCard(selected: String, onSelect: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(AppColors.CardBg)
+            .liquidGlassSurface(shape = RoundedCornerShape(14.dp))
     ) {
         options.forEach { (key, title, subtitle) ->
             val isSelected = selected == key
@@ -295,7 +332,7 @@ private fun QualityPresetCard(selected: String, onSelect: (String) -> Unit) {
                 Column {
                     Text(
                         text = title,
-                        color = if (isSelected) Color.White else AppColors.TextSecondary,
+                        color = if (isSelected) AppColors.TextPrimary else AppColors.TextSecondary,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         fontSize = 15.sp
                     )
@@ -322,8 +359,7 @@ private fun SettingsSwitchCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(AppColors.CardBg)
+            .liquidGlassSurface(shape = RoundedCornerShape(14.dp))
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -332,19 +368,15 @@ private fun SettingsSwitchCard(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = if (enabled) Color.White else AppColors.TextMuted,
+                color = if (enabled) AppColors.TextPrimary else AppColors.TextMuted,
                 fontSize = 15.sp
             )
             Text(subtitle, color = AppColors.TextMuted, fontSize = 12.sp)
         }
-        Switch(
+        LiquidGlassSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = AppColors.AccentGold,
-                checkedTrackColor = AppColors.AccentGold.copy(alpha = 0.3f)
-            )
+            enabled = enabled
         )
     }
 }
@@ -357,13 +389,12 @@ private fun SettingsActionCard(
     isDestructive: Boolean = false,
     onClick: () -> Unit
 ) {
-    val color = if (isDestructive) Color(0xFFFF5252) else Color.White
+    val color = if (isDestructive) Color(0xFFFF5252) else AppColors.TextPrimary
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(AppColors.CardBg)
+            .liquidGlassSurface(shape = RoundedCornerShape(14.dp))
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -383,13 +414,191 @@ private fun SettingsInfoCard(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(AppColors.CardBg)
+            .liquidGlassSurface(shape = RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = Color.White, fontSize = 15.sp)
+        Text(label, color = AppColors.TextPrimary, fontSize = 15.sp)
         Text(value, color = AppColors.TextMuted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun ThemeDropdownCard(
+    selectedThemeId: String,
+    onSelectTheme: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentMode = AppThemeMode.fromId(selectedThemeId)
+    val themeOptions = remember {
+        listOf(
+            AppThemeMode.SYSTEM to Icons.Rounded.BrightnessAuto,
+            AppThemeMode.MIDNIGHT to Icons.Rounded.DarkMode,
+            AppThemeMode.LIGHT_GLASS to Icons.Rounded.LightMode,
+            AppThemeMode.AMBER_GLASS to Icons.Rounded.WbSunny,
+            AppThemeMode.DRACULA_GLASS to Icons.Rounded.NightlightRound
+        )
+    }
+    val currentIcon = themeOptions.firstOrNull { it.first == currentMode }?.second
+        ?: Icons.Rounded.BrightnessAuto
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlassSurface(shape = RoundedCornerShape(14.dp))
+                .clickable { expanded = !expanded }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "App Theme",
+                    color = AppColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = currentMode.label,
+                    color = AppColors.TextMuted,
+                    fontSize = 12.sp
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = currentIcon,
+                    contentDescription = currentMode.label,
+                    tint = AppColors.AccentGold,
+                    modifier = Modifier.size(19.dp)
+                )
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = "Choose Theme",
+                    tint = AppColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        if (expanded) {
+            Popup(
+                alignment = Alignment.TopEnd,
+                offset = IntOffset(0, 140),
+                onDismissRequest = { expanded = false },
+                properties = PopupProperties(focusable = true)
+            ) {
+                val menuShape = RoundedCornerShape(22.dp)
+                val cardBg = if (AppColors.IsLight) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.94f),
+                            Color(0xFFF3F6FC).copy(alpha = 0.92f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            AppColors.DialogBg.copy(alpha = 0.92f),
+                            AppColors.SecondaryBg.copy(alpha = 0.95f)
+                        )
+                    )
+                }
+                val outerBorder = if (AppColors.IsLight) {
+                    Brush.verticalGradient(
+                        colors = listOf(Color.White, AppColors.BorderDark.copy(alpha = 0.7f))
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .width(236.dp)
+                        .clip(menuShape)
+                        .background(cardBg)
+                        .border(width = 1.dp, brush = outerBorder, shape = menuShape)
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    themeOptions.forEach { (mode, icon) ->
+                        val isSelected = mode == currentMode
+                        val itemShape = RoundedCornerShape(15.dp)
+                        val itemBg = if (isSelected) {
+                            if (AppColors.IsLight) {
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.White, Color(0xFFEFF3FA))
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.White.copy(alpha = 0.06f)
+                                    )
+                                )
+                            }
+                        } else {
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                        }
+                        val itemBorder = if (isSelected) {
+                            if (AppColors.IsLight) {
+                                Brush.verticalGradient(
+                                    colors = listOf(Color.White, AppColors.BorderDark.copy(alpha = 0.55f))
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.35f),
+                                        Color.White.copy(alpha = 0.10f)
+                                    )
+                                )
+                            }
+                        } else null
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(itemShape)
+                                .background(itemBg)
+                                .then(
+                                    if (itemBorder != null) {
+                                        Modifier.border(0.9.dp, itemBorder, itemShape)
+                                    } else Modifier
+                                )
+                                .clickable {
+                                    expanded = false
+                                    onSelectTheme(mode.id)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = mode.label,
+                                color = if (isSelected) AppColors.TextPrimary else AppColors.TextSecondary,
+                                fontSize = 15.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = mode.label,
+                                tint = if (isSelected) AppColors.AccentGold else AppColors.TextSecondary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

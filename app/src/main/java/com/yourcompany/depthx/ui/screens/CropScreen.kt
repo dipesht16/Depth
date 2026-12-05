@@ -59,9 +59,10 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import com.yourcompany.depthx.data.model.AppSettings
+import com.yourcompany.depthx.ui.components.AuroraMeshBackground
 import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.components.LiquidGlassLoadingCard
 import com.yourcompany.depthx.ui.components.LiquidGlassPillBar
@@ -83,7 +84,7 @@ fun CropScreen(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val useOpticalLens = remember { AppSettings.load(context).liquidGlassLens }
-    val backdrop = rememberLayerBackdrop()
+    val backdrop = rememberGlassBackdrop()
 
     // Exact device physical screen dimensions for 1:1 wallpaper crop aspect ratio
     val displayMetrics = remember { context.resources.displayMetrics }
@@ -130,15 +131,20 @@ fun CropScreen(
         val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .layerBackdrop(backdrop)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(top = 68.dp, bottom = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .glassBackdrop(backdrop)
             ) {
+                AuroraMeshBackground()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(top = 68.dp, bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -262,7 +268,11 @@ fun CropScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .border(1.5.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
+                                    .border(
+                                        1.5.dp,
+                                        if (AppColors.IsLight) AppColors.TextPrimary.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.85f),
+                                        RoundedCornerShape(24.dp)
+                                    )
                             )
                         }
                     }
@@ -274,6 +284,7 @@ fun CropScreen(
                     color = AppColors.TextSecondary,
                     fontSize = 12.sp
                 )
+                }
             }
 
             // Consistent Liquid Glass Top Header
@@ -296,7 +307,7 @@ fun CropScreen(
 
                 Text(
                     text = "Crop Photo",
-                    color = Color.White,
+                    color = AppColors.TextPrimary,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -317,7 +328,7 @@ fun CropScreen(
                         Icon(
                             Icons.Rounded.Refresh,
                             contentDescription = "Reset Crop",
-                            tint = Color.White,
+                            tint = AppColors.TextPrimary,
                             modifier = Modifier.size(19.dp)
                         )
                     }

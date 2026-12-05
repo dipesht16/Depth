@@ -39,8 +39,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            DepthXTheme {
-                DepthXApp()
+            val initialTheme = remember { AppSettings.load(this).appTheme }
+            var currentTheme by remember { mutableStateOf(initialTheme) }
+            DepthXTheme(themeId = currentTheme) {
+                DepthXApp(onThemeChanged = { currentTheme = it })
             }
         }
     }
@@ -57,7 +59,7 @@ private object Routes {
 }
 
 @Composable
-private fun DepthXApp() {
+private fun DepthXApp(onThemeChanged: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
@@ -199,7 +201,10 @@ private fun DepthXApp() {
         }
 
         composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                onThemeChanged = onThemeChanged
+            )
         }
     }
 }

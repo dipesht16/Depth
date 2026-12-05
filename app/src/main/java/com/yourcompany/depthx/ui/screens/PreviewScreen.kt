@@ -17,8 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.model.WallpaperConfig
 import com.yourcompany.depthx.data.model.WallpaperData
@@ -34,7 +34,7 @@ fun PreviewScreen(
 ) {
     val context = LocalContext.current
     val useOpticalLens = remember { AppSettings.load(context).liquidGlassLens }
-    val backdrop = rememberLayerBackdrop()
+    val backdrop = rememberGlassBackdrop()
 
     Box(
         modifier = Modifier
@@ -48,7 +48,7 @@ fun PreviewScreen(
             showFrame = false,
             modifier = Modifier
                 .fillMaxSize()
-                .layerBackdrop(backdrop)
+                .glassBackdrop(backdrop)
         )
 
         // Consistent Liquid Glass Close button top-right

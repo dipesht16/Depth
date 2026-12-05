@@ -84,13 +84,17 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import io.github.itshedimisawi.vitro.glassBackdrop
+import io.github.itshedimisawi.vitro.rememberGlassBackdrop
 import com.yourcompany.depthx.data.model.AppSettings
+import com.yourcompany.depthx.ui.components.AuroraMeshBackground
+import com.yourcompany.depthx.ui.components.LiquidGlassAlertDialog
 import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.components.LiquidGlassLoadingCard
 import com.yourcompany.depthx.ui.components.LiquidGlassPillBar
+import com.yourcompany.depthx.ui.components.LiquidGlassSliderTrack
 import com.yourcompany.depthx.ui.components.bitChordGlass
+import com.yourcompany.depthx.ui.components.liquidGlassSurface
 import com.yourcompany.depthx.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,7 +121,7 @@ fun MaskEditorScreen(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val useOpticalLens = remember { AppSettings.load(context).liquidGlassLens }
-    val backdrop = rememberLayerBackdrop()
+    val backdrop = rememberGlassBackdrop()
 
     var originalBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var maskBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -179,13 +183,19 @@ fun MaskEditorScreen(
         val maskImageBitmap = remember(maskBitmap) { maskBitmap?.asImageBitmap() }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(top = 64.dp)
+                    .glassBackdrop(backdrop)
             ) {
+                AuroraMeshBackground()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(top = 64.dp)
+                ) {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Interactive Canvas Container (wrapped in layerBackdrop; glass controls sit outside it)
@@ -197,7 +207,6 @@ fun MaskEditorScreen(
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxSize()
-                        .layerBackdrop(backdrop)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -294,6 +303,13 @@ fun MaskEditorScreen(
                                 modifier = Modifier.fillMaxSize()
                             )
 
+                            // Dim unselected background so the depth-selected subject elevates clearly
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.50f))
+                            )
+
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -320,10 +336,20 @@ fun MaskEditorScreen(
                                     drawStrokePath(activePoints, brushPx, isEraseMode)
                                 }
 
-                                // 4. Tint mask red
-                                drawRect(
-                                    color = Color(0x99FF0000),
+                                // 4. Restore 100% full-bright subject inside mask so depth portion pops out
+                                drawImage(
+                                    image = origImageBitmap,
+                                    srcOffset = IntOffset.Zero,
+                                    srcSize = IntSize(origImageBitmap.width, origImageBitmap.height),
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                                     blendMode = BlendMode.SrcIn
+                                )
+
+                                // 5. Subtle coral-red overlay on masked area for crisp stroke visibility
+                                drawRect(
+                                    color = Color(0x4DFF2D55),
+                                    blendMode = BlendMode.SrcAtop
                                 )
                             }
 
@@ -371,13 +397,13 @@ fun MaskEditorScreen(
                         Icon(
                             Icons.Rounded.ZoomOutMap,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = AppColors.TextPrimary,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Reset Zoom",
-                            color = Color.White,
+                            color = AppColors.TextPrimary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -402,23 +428,20 @@ fun MaskEditorScreen(
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Circle, contentDescription = null, tint = Color.White.copy(alpha = 0.54f), modifier = Modifier.size(12.dp))
+                        Icon(Icons.Rounded.Circle, contentDescription = null, tint = AppColors.TextSecondary, modifier = Modifier.size(12.dp))
                         Spacer(modifier = Modifier.width(12.dp))
-                        Slider(
+                        LiquidGlassSliderTrack(
                             value = brushSizeDp,
+                            min = 5f,
+                            max = 60f,
+                            isEnabled = true,
                             onValueChange = { brushSizeDp = it },
-                            valueRange = 5f..60f,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(
-                                thumbColor = AppColors.AccentGold,
-                                activeTrackColor = AppColors.AccentGold,
-                                inactiveTrackColor = AppColors.BorderDark
-                            )
+                            modifier = Modifier.weight(1f)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "${brushSizeDp.roundToInt()} px",
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = AppColors.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -461,6 +484,7 @@ fun MaskEditorScreen(
                         }
                     }
                 }
+                }
             }
 
             // Consistent Liquid Glass Header
@@ -483,7 +507,7 @@ fun MaskEditorScreen(
 
                 Text(
                     text = "Refine Mask",
-                    color = Color.White,
+                    color = AppColors.TextPrimary,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -505,7 +529,7 @@ fun MaskEditorScreen(
                         Icon(
                             Icons.AutoMirrored.Rounded.Undo,
                             contentDescription = "Undo",
-                            tint = if (strokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
+                            tint = if (strokes.isNotEmpty()) AppColors.TextPrimary else AppColors.TextMuted.copy(alpha = 0.45f),
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -522,7 +546,7 @@ fun MaskEditorScreen(
                         Icon(
                             Icons.AutoMirrored.Rounded.Redo,
                             contentDescription = "Redo",
-                            tint = if (redoStrokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
+                            tint = if (redoStrokes.isNotEmpty()) AppColors.TextPrimary else AppColors.TextMuted.copy(alpha = 0.45f),
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -539,7 +563,7 @@ fun MaskEditorScreen(
                         Icon(
                             Icons.Rounded.Refresh,
                             contentDescription = "Reset Strokes",
-                            tint = Color.White,
+                            tint = AppColors.TextPrimary,
                             modifier = Modifier.size(19.dp)
                         )
                     }
@@ -590,10 +614,9 @@ fun MaskEditorScreen(
     }
 
     if (showDiscardDialog) {
-        AlertDialog(
+        LiquidGlassAlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            containerColor = AppColors.SecondaryBg,
-            title = { Text("Discard Changes?", color = Color.White) },
+            title = { Text("Discard Changes?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "You have unsaved refinement strokes. Discard them?",
@@ -653,16 +676,7 @@ private fun MaskModeButton(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(
-                color = if (isActive) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.04f),
-                shape = RoundedCornerShape(18.dp)
-            )
-            .border(
-                width = 0.8.dp,
-                color = if (isActive) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.10f),
-                shape = RoundedCornerShape(18.dp)
-            )
+            .liquidGlassSurface(shape = RoundedCornerShape(18.dp), isSelected = isActive)
             .clickable { onClick() }
             .padding(vertical = 11.dp, horizontal = 6.dp),
         horizontalArrangement = Arrangement.Center,
@@ -671,13 +685,13 @@ private fun MaskModeButton(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isActive) Color.White else Color.White.copy(alpha = 0.65f),
+            tint = if (isActive) AppColors.AccentGold else AppColors.TextSecondary,
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
-            color = if (isActive) Color.White else Color.White.copy(alpha = 0.65f),
+            color = if (isActive) AppColors.AccentGold else AppColors.TextSecondary,
             fontSize = 12.sp,
             fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1

@@ -1,6 +1,14 @@
 package com.yourcompany.depthx.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,59 +19,103 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yourcompany.depthx.ui.theme.AppColors
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.Shadow
+import io.github.itshedimisawi.vitro.Glass
+import io.github.itshedimisawi.vitro.GlassBackdrop
+import io.github.itshedimisawi.vitro.glassEffect
+
+val LocalVitroBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
+
+@Composable
+fun AuroraMeshBackground(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition(label = "auroraMesh")
+    val drift1 by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(14000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "drift1"
+    )
+    val drift2 by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(18000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "drift2"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AppColors.PrimaryBg)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        AppColors.Aurora1.copy(alpha = if (AppColors.IsLight) 0.34f else 0.28f),
+                        Color.Transparent
+                    ),
+                    center = Offset(180f + drift1 * 240f, 320f + drift2 * 220f),
+                    radius = 780f
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        AppColors.Aurora2.copy(alpha = if (AppColors.IsLight) 0.28f else 0.22f),
+                        Color.Transparent
+                    ),
+                    center = Offset(860f - drift2 * 260f, 1180f - drift1 * 200f),
+                    radius = 820f
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        AppColors.Aurora3.copy(alpha = if (AppColors.IsLight) 0.24f else 0.16f),
+                        Color.Transparent
+                    ),
+                    center = Offset(420f + drift2 * 200f, 1680f - drift1 * 180f),
+                    radius = 720f
+                )
+            )
+    )
+}
 
 fun Modifier.bitChordGlass(
-    backdrop: Backdrop,
-    shape: Shape,
+    backdrop: GlassBackdrop,
+    shape: CornerBasedShape,
     useOpticalLens: Boolean,
-    surfaceAlpha: Float = 0.40f
+    surfaceAlpha: Float = 0.24f
 ): Modifier {
-    val surfaceTint = Color(0xFF121212).copy(alpha = surfaceAlpha)
-    return drawBackdrop(
+    val tintColor = AppColors.SecondaryBg.copy(alpha = if (AppColors.IsLight) 0.45f else surfaceAlpha)
+    val baseGlass = if (useOpticalLens) Glass.Clear else Glass.Regular
+    return glassEffect(
         backdrop = backdrop,
-        shape = { shape },
-        effects = {
-            colorControls(saturation = 1.5f)
-            if (useOpticalLens) {
-                blur(8f.dp.toPx())
-                lens(
-                    refractionHeight = 24f.dp.toPx(),
-                    refractionAmount = 24f.dp.toPx(),
-                    depthEffect = true,
-                    chromaticAberration = true
-                )
-            } else {
-                blur(16f.dp.toPx())
-            }
-        },
-        highlight = { Highlight.Default },
-        shadow = { Shadow.Default },
-        onDrawSurface = {
-            drawRect(color = surfaceTint, size = size)
-        }
+        glass = baseGlass.tint(tintColor),
+        shape = shape
     )
 }
 
@@ -71,10 +123,10 @@ fun Modifier.bitChordGlass(
 fun FrostedActionButton(
     text: String? = null,
     icon: ImageVector,
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = CircleShape,
+    shape: CornerBasedShape = CircleShape,
     useOpticalLens: Boolean = false
 ) {
     Box(
@@ -98,12 +150,12 @@ fun FrostedActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = text ?: "Add Wallpaper",
-                tint = Color.White
+                tint = AppColors.TextPrimary
             )
             if (text != null) {
                 Text(
                     text = text,
-                    color = Color.White,
+                    color = AppColors.TextPrimary,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -119,12 +171,12 @@ fun FrostedActionButton(
 fun LiquidGlassIconButton(
     icon: ImageVector,
     contentDescription: String,
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     useOpticalLens: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    tint: Color = Color.White
+    tint: Color = AppColors.TextPrimary
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -148,7 +200,7 @@ fun LiquidGlassIconButton(
  */
 @Composable
 fun LiquidGlassPillBar(
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     useOpticalLens: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable RowScope.() -> Unit
@@ -171,7 +223,7 @@ fun LiquidGlassPillBar(
 @Composable
 fun LiquidGlassLoadingCard(
     message: String,
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     useOpticalLens: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -196,7 +248,7 @@ fun LiquidGlassLoadingCard(
         Spacer(modifier = Modifier.height(14.dp))
         Text(
             text = message,
-            color = Color.White,
+            color = AppColors.TextPrimary,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
