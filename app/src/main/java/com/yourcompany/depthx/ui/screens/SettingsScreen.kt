@@ -253,7 +253,7 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showResetDialog = false
-                        updateSettings(AppSettings(hasSeenOnboarding = true))
+                        updateSettings(AppSettings())
                     }
                 ) {
                     Text("Reset", color = Color(0xFFFF5252))
