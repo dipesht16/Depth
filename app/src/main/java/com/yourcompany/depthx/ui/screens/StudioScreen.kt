@@ -3,12 +3,14 @@ package com.yourcompany.depthx.ui.screens
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,8 +26,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -37,14 +41,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -52,7 +57,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
@@ -78,6 +83,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -100,25 +106,36 @@ import com.yourcompany.depthx.service.DepthWallpaperService
 import com.yourcompany.depthx.ui.components.DateSettingsTabContent
 import com.yourcompany.depthx.ui.components.DateTabContent
 import com.yourcompany.depthx.ui.components.DepthSliderRow
+import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
+import com.yourcompany.depthx.ui.components.LiquidGlassPillBar
 import com.yourcompany.depthx.ui.components.StudioSectionHeader
 import com.yourcompany.depthx.ui.components.StudioToggleRow
 import com.yourcompany.depthx.ui.components.UnlockControlsHint
 import com.yourcompany.depthx.ui.components.WallpaperPreview
+import com.yourcompany.depthx.ui.components.bitChordGlass
 import com.yourcompany.depthx.ui.components.renderProjectThumbnail
 import com.yourcompany.depthx.ui.theme.AppColors
+import com.yourcompany.depthx.ui.theme.FontCategory
 import com.yourcompany.depthx.ui.theme.FontHelper
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.drawBackdrop
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Calendar
 import java.util.UUID
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StudioScreen(
     existingProject: WallpaperProject?,
@@ -127,6 +144,7 @@ fun StudioScreen(
     onDataChanged: (WallpaperData) -> Unit,
     onConfigChanged: (WallpaperConfig) -> Unit,
     onOpenPreview: () -> Unit,
+    onOpenCrop: () -> Unit,
     onOpenMaskEditor: () -> Unit,
     onBack: () -> Unit,
     onProjectSaved: () -> Unit
@@ -143,8 +161,13 @@ fun StudioScreen(
     var loadingText by remember { mutableStateOf("Loading image...") }
     var showNoSubjectDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
-    val hazeState = remember { HazeState() }
+    val initialData = remember { wallpaperData }
+    val initialConfig = remember { wallpaperConfig }
+    val hasUnsavedChanges = wallpaperData != initialData || wallpaperConfig != initialConfig
+    val backdrop = rememberLayerBackdrop()
+    val tabBackdrop = rememberLayerBackdrop()
     val tabScrollState = rememberScrollState()
     val tabBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val density = LocalDensity.current
@@ -162,7 +185,7 @@ fun StudioScreen(
     }
 
     val tabs = remember {
-        listOf("Basics", "Typography", "Effects", "Transform", "Date", "Date Settings")
+        listOf("Basics", "Typography", "Effects", "Transform", "Date", "Date Style")
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -177,21 +200,31 @@ fun StudioScreen(
                 val savedPath = FileManager.saveImageFromUri(
                     context = context,
                     uri = uri,
-                    maxWidth = metrics.widthPixels,
-                    maxHeight = metrics.heightPixels
+                    maxWidth = metrics.widthPixels * 2,
+                    maxHeight = metrics.heightPixels * 2
+                )
+                val canvasPath = FileManager.createCenterCroppedCanvas(
+                    context = context,
+                    sourcePath = savedPath,
+                    targetScreenW = metrics.widthPixels,
+                    targetScreenH = metrics.heightPixels
                 )
                 loadingText = "Detecting subject..."
-                val maskPath = SegmentationService.segmentSubject(context, savedPath)
+                val maskPath = SegmentationService.segmentSubject(context, canvasPath)
 
                 // Clean up previous images only if not belonging to an existing saved project
                 if (existingProject == null) {
+                    if (wallpaperData.sourceImagePath != wallpaperData.originalImagePath) {
+                        FileManager.deleteImage(wallpaperData.sourceImagePath)
+                    }
                     FileManager.deleteImage(wallpaperData.originalImagePath)
                     FileManager.deleteImage(wallpaperData.foregroundImagePath)
                 }
 
                 onDataChanged(
                     wallpaperData.copy(
-                        originalImagePath = savedPath,
+                        originalImagePath = canvasPath,
+                        sourceImagePath = savedPath,
                         foregroundImagePath = maskPath
                     )
                 )
@@ -210,201 +243,249 @@ fun StudioScreen(
 
     val hasImage = wallpaperData.originalImagePath != null
 
+    fun handleBack() {
+        if (hasUnsavedChanges && !isLoading && !isSaving) {
+            showDiscardDialog = true
+        } else {
+            onBack()
+        }
+    }
+
+    BackHandler { handleBack() }
+
+    fun saveProject() {
+        if (!hasImage || isLoading || isSaving) return
+        scope.launch {
+            isSaving = true
+            try {
+                val thumbPath = withContext(Dispatchers.Default) {
+                    val bmp = renderProjectThumbnail(context, wallpaperData, wallpaperConfig)
+                    bmp?.let {
+                        val path = FileManager.saveThumbnail(context, it)
+                        it.recycle()
+                        path
+                    }
+                }
+                val now = System.currentTimeMillis()
+                val cal = Calendar.getInstance()
+                val defaultName = "Wallpaper ${cal.get(Calendar.DAY_OF_MONTH)}/${cal.get(Calendar.MONTH) + 1}"
+                val project = WallpaperProject(
+                    id = existingProject?.id ?: UUID.randomUUID().toString(),
+                    name = existingProject?.name ?: defaultName,
+                    createdAtMillis = existingProject?.createdAtMillis ?: now,
+                    modifiedAtMillis = now,
+                    thumbnailPath = thumbPath ?: existingProject?.thumbnailPath,
+                    isActive = existingProject?.isActive ?: false,
+                    originalImagePath = wallpaperData.originalImagePath,
+                    foregroundImagePath = wallpaperData.foregroundImagePath,
+                    configJson = WallpaperProject.encodeConfig(wallpaperConfig)
+                )
+                repo.saveProject(project)
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                isSaving = false
+                onProjectSaved()
+                snackbarHostState.showSnackbar("✓  Project saved")
+                delay(500)
+                onBack()
+            } catch (e: Exception) {
+                isSaving = false
+                snackbarHostState.showSnackbar("Save failed: ${e.message}")
+            }
+        }
+    }
+
+    fun applyWallpaper() {
+        if (!hasImage || isLoading) return
+        scope.launch {
+            isLoading = true
+            loadingText = "Applying wallpaper..."
+            wallpaperConfig.saveToSharedPreferences(
+                context = context,
+                backgroundImagePath = wallpaperData.originalImagePath,
+                foregroundImagePath = wallpaperData.foregroundImagePath
+            )
+            val launched = try {
+                val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
+                    putExtra(
+                        WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                        ComponentName(context, DepthWallpaperService::class.java)
+                    )
+                }
+                context.startActivity(intent)
+                true
+            } catch (_: Exception) {
+                try {
+                    context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            isLoading = false
+            if (launched) {
+                snackbarHostState.showSnackbar("Wallpaper config saved! Select \"Depth Wallpaper\" in the system picker.")
+            } else {
+                snackbarHostState.showSnackbar("Failed to launch wallpaper picker")
+            }
+        }
+    }
+
     Scaffold(
         containerColor = AppColors.PrimaryBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = AppColors.PrimaryBg),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { _ ->
+        Box(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Wallpaper-reactive ambient backdrop behind Studio for immersive Liquid Glass refraction
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .background(AppColors.PrimaryBg)
+            ) {
+                val origPath = wallpaperData.originalImagePath
+                if (origPath != null && File(origPath).exists()) {
+                    val ambientRequest = remember(origPath) {
+                        ImageRequest.Builder(context)
+                            .data(File(origPath))
+                            .size(256)
+                            .crossfade(true)
+                            .build()
                     }
-                },
-                title = {
+                    Image(
+                        painter = rememberAsyncImagePainter(ambientRequest),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .blur(64.dp)
+                            .alpha(0.30f)
+                    )
+                    // Subtle top-to-bottom vignette so preview & controls keep high contrast
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.55f),
+                                        Color.Black.copy(alpha = 0.25f),
+                                        Color.Black.copy(alpha = 0.50f)
+                                    )
+                                )
+                            )
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFF283593).copy(alpha = 0.20f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(200f, 1100f),
+                                    radius = 650f
+                                )
+                            )
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFF6A1B9A).copy(alpha = 0.16f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(850f, 1500f),
+                                    radius = 700f
+                                )
+                            )
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                // Clean, calm Top Bar with Liquid Glass Back button & Save/Apply pill
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    LiquidGlassIconButton(
+                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        backdrop = backdrop,
+                        useOpticalLens = appSettings.liquidGlassLens,
+                        onClick = { handleBack() }
+                    )
+
                     Text(
                         text = if (existingProject != null) "Edit Project" else "Studio",
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
-                },
-                actions = {
-                    IconButton(
-                        enabled = !isLoading,
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
+
+                    LiquidGlassPillBar(
+                        backdrop = backdrop,
+                        useOpticalLens = appSettings.liquidGlassLens
                     ) {
-                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Select Image", tint = Color.White)
-                    }
-                    IconButton(
-                        enabled = !isLoading,
-                        onClick = {
-                            if (!hasImage) {
-                                scope.launch { snackbarHostState.showSnackbar("No image is currently selected.") }
-                            } else {
-                                showResetDialog = true
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset Settings", tint = Color.White)
-                    }
-                    if (hasImage) {
                         IconButton(
-                            enabled = !isLoading,
-                            onClick = onOpenMaskEditor
+                            enabled = !isLoading && !isSaving && hasImage,
+                            onClick = { saveProject() },
+                            modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Rounded.Brush, contentDescription = "Refine Depth Object", tint = Color.White)
-                        }
-                    }
-                    IconButton(
-                        enabled = !isLoading && !isSaving && hasImage,
-                        onClick = {
-                            scope.launch {
-                                isSaving = true
-                                try {
-                                    val thumbPath = withContext(Dispatchers.Default) {
-                                        val bmp = renderProjectThumbnail(context, wallpaperData, wallpaperConfig)
-                                        bmp?.let {
-                                            val path = FileManager.saveThumbnail(context, it)
-                                            it.recycle()
-                                            path
-                                        }
-                                    }
-                                    val now = System.currentTimeMillis()
-                                    val cal = Calendar.getInstance()
-                                    val defaultName = "Wallpaper ${cal.get(Calendar.DAY_OF_MONTH)}/${cal.get(Calendar.MONTH) + 1}"
-                                    val project = WallpaperProject(
-                                        id = existingProject?.id ?: UUID.randomUUID().toString(),
-                                        name = existingProject?.name ?: defaultName,
-                                        createdAtMillis = existingProject?.createdAtMillis ?: now,
-                                        modifiedAtMillis = now,
-                                        thumbnailPath = thumbPath ?: existingProject?.thumbnailPath,
-                                        isActive = existingProject?.isActive ?: false,
-                                        originalImagePath = wallpaperData.originalImagePath,
-                                        foregroundImagePath = wallpaperData.foregroundImagePath,
-                                        configJson = WallpaperProject.encodeConfig(wallpaperConfig)
-                                    )
-                                    repo.saveProject(project)
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    isSaving = false
-                                    onProjectSaved()
-                                    snackbarHostState.showSnackbar("✓  Project saved")
-                                    delay(500)
-                                    onBack()
-                                } catch (e: Exception) {
-                                    isSaving = false
-                                    snackbarHostState.showSnackbar("Save failed: ${e.message}")
-                                }
-                            }
-                        }
-                    ) {
-                        if (isSaving) {
-                            CircularProgressIndicator(
-                                color = AppColors.AccentGold,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        } else {
-                            Icon(
-                                Icons.Rounded.Save,
-                                contentDescription = "Save Project",
-                                tint = if (hasImage) Color.White else Color.Gray
-                            )
-                        }
-                    }
-                    IconButton(
-                        enabled = !isLoading && hasImage,
-                        onClick = {
-                            scope.launch {
-                                isLoading = true
-                                loadingText = "Applying wallpaper..."
-                                wallpaperConfig.saveToSharedPreferences(
-                                    context = context,
-                                    backgroundImagePath = wallpaperData.originalImagePath,
-                                    foregroundImagePath = wallpaperData.foregroundImagePath
+                            if (isSaving) {
+                                CircularProgressIndicator(
+                                    color = AppColors.AccentGold,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                val launched = try {
-                                    val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).apply {
-                                        putExtra(
-                                            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                                            ComponentName(context, DepthWallpaperService::class.java)
-                                        )
-                                    }
-                                    context.startActivity(intent)
-                                    true
-                                } catch (_: Exception) {
-                                    try {
-                                        context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-                                        true
-                                    } catch (_: Exception) {
-                                        false
-                                    }
-                                }
-                                isLoading = false
-                                if (launched) {
-                                    snackbarHostState.showSnackbar("Wallpaper config saved! Select \"Depth Wallpaper\" in the system picker.")
-                                } else {
-                                    snackbarHostState.showSnackbar("Failed to launch wallpaper picker")
-                                }
+                            } else {
+                                Icon(
+                                    Icons.Rounded.Save,
+                                    contentDescription = "Save Project",
+                                    tint = if (hasImage) Color.White else Color.White.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
-                    ) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = "Apply Wallpaper",
-                            tint = if (hasImage) Color.White else Color.Gray
-                        )
+                        IconButton(
+                            enabled = !isLoading && hasImage,
+                            onClick = { applyWallpaper() },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Check,
+                                contentDescription = "Apply Wallpaper",
+                                tint = if (hasImage) AppColors.AccentGold else Color.White.copy(alpha = 0.35f),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
-            )
-        }
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-        ) {
-            // Subtle dark atmospheric backdrop behind Studio controls for realistic glass refraction
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = hazeState)
-                    .background(AppColors.PrimaryBg)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF283593).copy(alpha = 0.18f),
-                                Color.Transparent
-                            ),
-                            center = Offset(200f, 1100f),
-                            radius = 650f
-                        )
-                    )
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF6A1B9A).copy(alpha = 0.14f),
-                                Color.Transparent
-                            ),
-                            center = Offset(850f, 1500f),
-                            radius = 700f
-                        )
-                    )
-            )
 
-            Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Section 1: Phone Preview Area
+                // Section 1: Phone Preview Area (tappable to pick photo when empty, or preview when loaded)
                 Box(
                     modifier = Modifier
-                        .height(380.dp)
+                        .height(360.dp)
                         .align(Alignment.CenterHorizontally)
-                        .clickable(enabled = !isLoading) { onOpenPreview() },
+                        .clickable(enabled = !isLoading) {
+                            if (!hasImage) {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } else {
+                                onOpenPreview()
+                            }
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     WallpaperPreview(
@@ -414,18 +495,66 @@ fun StudioScreen(
                         showGrid = appSettings.showGrid
                     )
 
-                    if (hasImage) {
+                    if (hasImage && !isLoading) {
+                        // Direct canvas actions on the preview frame (Change Photo, Crop, Refine Mask, Fullscreen)
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 12.dp)
-                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(bottom = 10.dp)
+                                .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                                .border(0.8.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(Icons.Rounded.Fullscreen, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Tap to Preview", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            IconButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.PhotoLibrary,
+                                    contentDescription = "Change Image",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenCrop,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Crop,
+                                    contentDescription = "Crop Image",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenMaskEditor,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Brush,
+                                    contentDescription = "Refine Depth Object",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            IconButton(
+                                onClick = onOpenPreview,
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Fullscreen,
+                                    contentDescription = "Fullscreen Preview",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
                         }
                     }
 
@@ -447,20 +576,14 @@ fun StudioScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Outer Rounded Crystal-Clear Glass Container with 2 nested boxes (Tab Bar + Settings)
+                // Outer Rounded Glass Container (BitChord LiquidGlass.kt Apple-matched tuning)
                 val outerShape = RoundedCornerShape(28.dp)
                 val innerShape = RoundedCornerShape(20.dp)
-                val outerBorder = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.34f),
-                        Color.White.copy(alpha = 0.10f),
-                        Color.White.copy(alpha = 0.18f)
-                    )
-                )
+                val panelSurfaceTint = Color(0xFF121212).copy(alpha = 0.40f)
                 val innerBorder = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.08f)
+                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.05f)
                     )
                 )
 
@@ -469,21 +592,30 @@ fun StudioScreen(
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                        .clip(outerShape)
-                        .hazeEffect(state = hazeState) {
-                            backgroundColor = Color.Black.copy(alpha = 0.01f)
-                            blurRadius = 24.dp
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.05f),
-                                    Color.White.copy(alpha = 0.02f)
-                                )
-                            ),
-                            outerShape
+                        .drawBackdrop(
+                            backdrop = backdrop,
+                            shape = { outerShape },
+                            effects = {
+                                colorControls(saturation = 1.5f)
+                                if (appSettings.liquidGlassLens) {
+                                    blur(8f.dp.toPx())
+                                    lens(
+                                        refractionHeight = 24f.dp.toPx(),
+                                        refractionAmount = 24f.dp.toPx(),
+                                        depthEffect = true,
+                                        chromaticAberration = true
+                                    )
+                                } else {
+                                    blur(16f.dp.toPx())
+                                }
+                            },
+                            highlight = { Highlight.Default },
+                            shadow = { Shadow.Default },
+                            onDrawSurface = {
+                                drawRect(color = panelSurfaceTint, size = size)
+                            }
                         )
-                        .border(width = 0.8.dp, brush = outerBorder, shape = outerShape)
+                        .clip(outerShape)
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -512,9 +644,14 @@ fun StudioScreen(
                         label = "pillWidth"
                     )
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .clip(innerShape)
                             .background(Color.White.copy(alpha = 0.03f), innerShape)
                             .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
@@ -647,6 +784,31 @@ fun StudioScreen(
                         }
                     }
 
+                    // Reset action inside the Editor Panel (far away from Save/Apply)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(innerShape)
+                            .background(Color.White.copy(alpha = 0.04f), innerShape)
+                            .border(width = 0.8.dp, brush = innerBorder, shape = innerShape)
+                            .clickable(enabled = !isLoading) {
+                                if (!hasImage) {
+                                    scope.launch { snackbarHostState.showSnackbar("No image is currently selected.") }
+                                } else {
+                                    showResetDialog = true
+                                }
+                            }
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Reset Settings",
+                            tint = if (hasImage) Color.White else Color.White.copy(alpha = 0.35f),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    }
+
                     // Bottom Nested Rounded Box: Crystal-Clear Settings Card
                     Box(
                         modifier = Modifier
@@ -668,6 +830,35 @@ fun StudioScreen(
                 }
             }
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = AppColors.SecondaryBg,
+            title = { Text("Discard Changes?", color = Color.White) },
+            text = {
+                Text(
+                    "You have unsaved edits. Leave Studio and discard them?",
+                    color = AppColors.TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onBack()
+                    }
+                ) {
+                    Text("Discard", color = Color(0xFFFF5252), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardDialog = false }) {
+                    Text("Keep Editing", color = AppColors.TextSecondary)
+                }
+            }
+        )
     }
 
     if (showNoSubjectDialog) {
@@ -749,7 +940,7 @@ private fun BasicsTabContent(
             valueText = "${(config.fontSize * 100f).roundToInt()}%",
             value = config.fontSize,
             min = 0.1f,
-            max = 0.5f,
+            max = 2.0f,
             isEnabled = isEnabled,
             onValueChange = { onConfigChanged(config.copy(fontSize = it)) },
             onReset = { onConfigChanged(config.copy(fontSize = 0.24f)) }
@@ -776,6 +967,14 @@ private fun BasicsTabContent(
             onValueChange = { onConfigChanged(config.copy(verticalPos = it)) },
             onReset = { onConfigChanged(config.copy(verticalPos = 0.24f)) }
         )
+        Spacer(modifier = Modifier.height(20.dp))
+        StudioToggleRow(
+            label = "24-Hour Format",
+            subtitle = if (config.is24HourFormat) "Showing 24-hour clock (13:00–23:59)" else "Showing 12-hour clock (01:00–12:59)",
+            checked = config.is24HourFormat,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(is24HourFormat = it)) }
+        )
         if (!isEnabled) UnlockControlsHint()
     }
 }
@@ -788,7 +987,21 @@ private fun TypographyTabContent(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    val fonts = remember { FontHelper.allFonts }
+    val catalog = remember { FontHelper.getFontCatalog(context) }
+    var favoriteIds by remember { mutableStateOf(FontHelper.getFavoriteFontIds(context)) }
+    var selectedCategory by remember { mutableStateOf(FontCategory.ALL) }
+    val filteredFamilies = remember(catalog, selectedCategory, favoriteIds) {
+        when (selectedCategory) {
+            FontCategory.ALL -> catalog
+            FontCategory.FAVORITES -> catalog.filter { group ->
+                group.variants.any { it.id in favoriteIds }
+            }
+            else -> catalog.filter { it.category == selectedCategory }
+        }
+    }
+    val selectedFamilyGroup = remember(catalog, config.fontFamily) {
+        catalog.firstOrNull { group -> group.variants.any { it.id == config.fontFamily } }
+    }
     val swatches = remember {
         listOf(
             "Pure White" to Color.White,
@@ -813,53 +1026,196 @@ private fun TypographyTabContent(
             isEnabled = isEnabled,
             onReset = { onConfigChanged(config.copy(fontFamily = "Roboto")) }
         )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(end = 8.dp)
         ) {
-            items(fonts) { fontName ->
-                val isSelected = config.fontFamily == fontName
-                val fontFamily = remember(fontName) { FontHelper.getComposeFontFamily(context, fontName) }
+            items(FontCategory.entries) { category ->
+                val isCatSelected = selectedCategory == category
                 Box(
                     modifier = Modifier
-                        .width(100.dp)
-                        .height(70.dp)
                         .alpha(if (isEnabled) 1f else 0.5f)
-                        .then(
-                            if (isSelected) {
-                                Modifier.shadow(
-                                    elevation = 8.dp,
-                                    shape = RoundedCornerShape(12.dp),
-                                    ambientColor = AppColors.AccentGold.copy(alpha = 0.25f),
-                                    spotColor = AppColors.AccentGold.copy(alpha = 0.25f)
-                                )
-                            } else Modifier
-                        )
+                        .clip(RoundedCornerShape(50))
                         .background(
-                            if (isSelected) AppColors.DialogBg else AppColors.CardBg,
-                            RoundedCornerShape(12.dp)
+                            if (isCatSelected) AppColors.AccentGold.copy(alpha = 0.18f) else AppColors.CardBg
                         )
                         .border(
-                            width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) AppColors.AccentGold else AppColors.BorderDark,
-                            shape = RoundedCornerShape(12.dp)
+                            width = 1.dp,
+                            color = if (isCatSelected) AppColors.AccentGold else AppColors.BorderDark,
+                            shape = RoundedCornerShape(50)
                         )
-                        .clip(RoundedCornerShape(12.dp))
                         .clickable(enabled = isEnabled) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onConfigChanged(config.copy(fontFamily = fontName))
-                        },
+                            selectedCategory = category
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = fontName,
-                        color = if (isSelected) AppColors.AccentGold else Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = fontFamily,
-                        modifier = Modifier.padding(horizontal = 6.dp)
-                    )
+                    if (category == FontCategory.FAVORITES) {
+                        Icon(
+                            imageVector = if (isCatSelected || favoriteIds.isNotEmpty()) {
+                                Icons.Rounded.Favorite
+                            } else {
+                                Icons.Rounded.FavoriteBorder
+                            },
+                            contentDescription = "Favorites",
+                            tint = when {
+                                isCatSelected -> Color(0xFFFF4D6D)
+                                favoriteIds.isNotEmpty() -> Color(0xFFFF4D6D).copy(alpha = 0.85f)
+                                else -> Color.White.copy(alpha = 0.78f)
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    } else {
+                        Text(
+                            text = category.label,
+                            color = if (isCatSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
+                            fontWeight = if (isCatSelected) FontWeight.SemiBold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+        if (filteredFamilies.isEmpty() && selectedCategory == FontCategory.FAVORITES) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(70.dp)
+                    .background(AppColors.CardBg, RoundedCornerShape(12.dp))
+                    .border(1.dp, AppColors.BorderDark, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Tap the heart on any font to save it here",
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp
+                )
+            }
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(end = 8.dp)
+            ) {
+                items(filteredFamilies, key = { it.familyName }) { group ->
+                    val activeVariant = group.variants.firstOrNull { it.id == config.fontFamily }
+                        ?: group.variants.firstOrNull { it.id in favoriteIds }
+                        ?: group.defaultVariant
+                    val isSelected = group.variants.any { it.id == config.fontFamily }
+                    val isFav = group.variants.any { it.id in favoriteIds }
+                    val fontFamily = remember(activeVariant.id) {
+                        FontHelper.getComposeFontFamily(context, activeVariant.id)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(108.dp)
+                            .height(70.dp)
+                            .alpha(if (isEnabled) 1f else 0.5f)
+                            .then(
+                                if (isSelected) {
+                                    Modifier.shadow(
+                                        elevation = 8.dp,
+                                        shape = RoundedCornerShape(12.dp),
+                                        ambientColor = AppColors.AccentGold.copy(alpha = 0.25f),
+                                        spotColor = AppColors.AccentGold.copy(alpha = 0.25f)
+                                    )
+                                } else Modifier
+                            )
+                            .background(
+                                if (isSelected) AppColors.DialogBg else AppColors.CardBg,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) AppColors.AccentGold else AppColors.BorderDark,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = isEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onConfigChanged(config.copy(fontFamily = activeVariant.id))
+                            }
+                    ) {
+                        Text(
+                            text = "12 : 30",
+                            color = if (isSelected) AppColors.AccentGold else Color.White,
+                            fontSize = 22.sp,
+                            maxLines = 1,
+                            fontFamily = fontFamily,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 6.dp)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .clickable(enabled = isEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    favoriteIds = FontHelper.toggleFavoriteFamily(
+                                        context = context,
+                                        family = group,
+                                        activeVariantId = activeVariant.id
+                                    )
+                                }
+                                .padding(5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (isFav) "Remove from favorites" else "Add to favorites",
+                                tint = if (isFav) Color(0xFFFF4D6D) else Color.White.copy(alpha = 0.42f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (selectedFamilyGroup != null && selectedFamilyGroup.variants.size > 1) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Text(
+                text = "${selectedFamilyGroup.familyName} Styles",
+                color = Color.White.copy(alpha = 0.7f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(end = 8.dp)
+            ) {
+                items(selectedFamilyGroup.variants, key = { it.id }) { variant ->
+                    val isVarSelected = config.fontFamily == variant.id
+                    Box(
+                        modifier = Modifier
+                            .alpha(if (isEnabled) 1f else 0.5f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (isVarSelected) AppColors.AccentGold.copy(alpha = 0.18f) else AppColors.CardBg
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isVarSelected) AppColors.AccentGold else AppColors.BorderDark,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .clickable(enabled = isEnabled) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onConfigChanged(config.copy(fontFamily = variant.id))
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = variant.label,
+                            color = if (isVarSelected) AppColors.AccentGold else Color.White.copy(alpha = 0.85f),
+                            fontSize = 12.sp,
+                            fontWeight = if (isVarSelected) FontWeight.SemiBold else FontWeight.Normal
+                        )
+                    }
                 }
             }
         }
@@ -922,6 +1278,26 @@ private fun EffectsTabContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        StudioToggleRow(
+            label = "Liquid Glass Clock",
+            subtitle = "Translucent glass clock with adaptive edge & depth",
+            checked = config.liquidGlassClockEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { enabled ->
+                onConfigChanged(
+                    if (enabled && !config.edgeStrokeEnabled && !config.atmosphericDepthEnabled) {
+                        config.copy(
+                            liquidGlassClockEnabled = true,
+                            edgeStrokeEnabled = true,
+                            atmosphericDepthEnabled = true
+                        )
+                    } else {
+                        config.copy(liquidGlassClockEnabled = enabled)
+                    }
+                )
+            }
+        )
+        Spacer(modifier = Modifier.height(14.dp))
         DepthSliderRow(
             label = "Text Opacity",
             valueText = "${(config.textOpacity * 100f).roundToInt()}%",
@@ -932,15 +1308,7 @@ private fun EffectsTabContent(
             onValueChange = { onConfigChanged(config.copy(textOpacity = it)) },
             onReset = { onConfigChanged(config.copy(textOpacity = 1f)) }
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        StudioToggleRow(
-            label = "Enable Edge Stroke",
-            subtitle = "Adds outline to text for better visibility",
-            checked = config.edgeStrokeEnabled,
-            isEnabled = isEnabled,
-            onCheckedChange = { onConfigChanged(config.copy(edgeStrokeEnabled = it)) }
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         StudioToggleRow(
             label = "Enable Shadow",
             subtitle = "Applies drop shadow behind clock",
@@ -951,11 +1319,114 @@ private fun EffectsTabContent(
         Spacer(modifier = Modifier.height(8.dp))
         StudioToggleRow(
             label = "Enable Stroke",
-            subtitle = "Different from edge stroke - filled outline effect",
+            subtitle = "Outer dark outline effect",
             checked = config.strokeEnabled,
             isEnabled = isEnabled,
             onCheckedChange = { onConfigChanged(config.copy(strokeEnabled = it)) }
         )
+
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = "Adaptive Edge Stroke",
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        StudioToggleRow(
+            label = "Enable Edge Stroke",
+            subtitle = "Adaptive bright rim around glass digits",
+            checked = config.edgeStrokeEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(edgeStrokeEnabled = it)) }
+        )
+        if (config.edgeStrokeEnabled) {
+            Spacer(modifier = Modifier.height(12.dp))
+            DepthSliderRow(
+                label = "Edge Width",
+                valueText = String.format("%.1fpx", config.edgeWidth),
+                value = config.edgeWidth,
+                min = 0.5f,
+                max = 20f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(edgeWidth = it)) },
+                onReset = { onConfigChanged(config.copy(edgeWidth = 8.0f)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Glow Intensity",
+                valueText = String.format("%.1f", config.edgeGlowIntensity),
+                value = config.edgeGlowIntensity,
+                min = 0f,
+                max = 3f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(edgeGlowIntensity = it)) },
+                onReset = { onConfigChanged(config.copy(edgeGlowIntensity = 0.5f)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Luma",
+                valueText = String.format("%.1fx", config.edgeLuma),
+                value = config.edgeLuma,
+                min = 0.5f,
+                max = 4f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(edgeLuma = it)) },
+                onReset = { onConfigChanged(config.copy(edgeLuma = 2.5f)) }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = "Atmospheric Depth",
+            color = if (isEnabled) Color.White else Color.Gray,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        StudioToggleRow(
+            label = "Enable Atmospheric Depth",
+            subtitle = "Refracts blurred background through clock face",
+            checked = config.atmosphericDepthEnabled,
+            isEnabled = isEnabled,
+            onCheckedChange = { onConfigChanged(config.copy(atmosphericDepthEnabled = it)) }
+        )
+        if (config.atmosphericDepthEnabled) {
+            Spacer(modifier = Modifier.height(12.dp))
+            DepthSliderRow(
+                label = "Opacity",
+                valueText = "${(config.atmosphericOpacity * 100f).roundToInt()}%",
+                value = config.atmosphericOpacity,
+                min = 0f,
+                max = 1f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(atmosphericOpacity = it)) },
+                onReset = { onConfigChanged(config.copy(atmosphericOpacity = 1.0f)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Amount",
+                valueText = "${(config.atmosphericAmount * 100f).roundToInt()}%",
+                value = config.atmosphericAmount,
+                min = 0f,
+                max = 1f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(atmosphericAmount = it)) },
+                onReset = { onConfigChanged(config.copy(atmosphericAmount = 1.0f)) }
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            DepthSliderRow(
+                label = "Luma",
+                valueText = String.format("%.1fx", config.atmosphericLuma),
+                value = config.atmosphericLuma,
+                min = 0.5f,
+                max = 4f,
+                isEnabled = isEnabled,
+                onValueChange = { onConfigChanged(config.copy(atmosphericLuma = it)) },
+                onReset = { onConfigChanged(config.copy(atmosphericLuma = 2.0f)) }
+            )
+        }
+
         if (!isEnabled) UnlockControlsHint()
     }
 }

@@ -16,6 +16,7 @@ data class WallpaperConfig(
 
     // Typography
     val clockFormat: String = "HH:MM",
+    val is24HourFormat: Boolean = false,
     val fontColor: Int = -1, // 0xFFFFFFFF in signed ARGB Int
     val fontFamily: String = "Roboto",
     val letterSpacing: Float = 0.0f,
@@ -27,6 +28,13 @@ data class WallpaperConfig(
     val strokeEnabled: Boolean = false,
     val edgeStrokeEnabled: Boolean = false,
     val atmosphericDepthEnabled: Boolean = false,
+    val liquidGlassClockEnabled: Boolean = false,
+    val edgeWidth: Float = 8.0f,
+    val edgeGlowIntensity: Float = 0.5f,
+    val edgeLuma: Float = 2.5f,
+    val atmosphericOpacity: Float = 1.0f,
+    val atmosphericAmount: Float = 1.0f,
+    val atmosphericLuma: Float = 2.0f,
     val depthMode: String = "Standard",
 
     // Transform
@@ -49,7 +57,8 @@ data class WallpaperConfig(
     val dateColor: Int = -1, // 0xFFFFFFFF
     val dateFormat: String = "EEE, MMM dd",
     val dateAllCaps: Boolean = true,
-    val dateBold: Boolean = false
+    val dateBold: Boolean = false,
+    val dateLiquidGlassEnabled: Boolean = true
 ) {
     fun saveToSharedPreferences(
         context: Context,
@@ -63,6 +72,7 @@ data class WallpaperConfig(
             putFloat("verticalPos", verticalPos)
 
             putString("clockFormat", clockFormat)
+            putBoolean("is24HourFormat", is24HourFormat)
             putString("fontFamily", fontFamily)
             putInt("fontColor", fontColor)
 
@@ -73,6 +83,13 @@ data class WallpaperConfig(
             putBoolean("strokeEnabled", strokeEnabled)
             putBoolean("edgeStrokeEnabled", edgeStrokeEnabled)
             putBoolean("atmosphericDepthEnabled", atmosphericDepthEnabled)
+            putBoolean("liquidGlassClockEnabled", liquidGlassClockEnabled)
+            putFloat("edgeWidth", edgeWidth)
+            putFloat("edgeGlowIntensity", edgeGlowIntensity)
+            putFloat("edgeLuma", edgeLuma)
+            putFloat("atmosphericOpacity", atmosphericOpacity)
+            putFloat("atmosphericAmount", atmosphericAmount)
+            putFloat("atmosphericLuma", atmosphericLuma)
 
             putFloat("rotation", rotation)
             putFloat("stretch", stretch)
@@ -92,8 +109,9 @@ data class WallpaperConfig(
             putString("dateFormat", dateFormat)
             putBoolean("dateAllCaps", dateAllCaps)
             putBoolean("dateBold", dateBold)
+            putBoolean("dateLiquidGlassEnabled", dateLiquidGlassEnabled)
 
-            apply()
+            commit()
         }
     }
 
@@ -107,6 +125,7 @@ data class WallpaperConfig(
                 horizontalPos = prefs.getFloat("horizontalPos", 0.48f),
                 verticalPos = prefs.getFloat("verticalPos", 0.24f),
                 clockFormat = prefs.getString("clockFormat", "HH:MM") ?: "HH:MM",
+                is24HourFormat = prefs.getBoolean("is24HourFormat", false),
                 fontFamily = prefs.getString("fontFamily", "Roboto") ?: "Roboto",
                 fontColor = prefs.getInt("fontColor", -1),
                 letterSpacing = prefs.getFloat("letterSpacing", 0.0f),
@@ -115,6 +134,13 @@ data class WallpaperConfig(
                 strokeEnabled = prefs.getBoolean("strokeEnabled", false),
                 edgeStrokeEnabled = prefs.getBoolean("edgeStrokeEnabled", false),
                 atmosphericDepthEnabled = prefs.getBoolean("atmosphericDepthEnabled", false),
+                liquidGlassClockEnabled = prefs.getBoolean("liquidGlassClockEnabled", false),
+                edgeWidth = prefs.getFloat("edgeWidth", 8.0f),
+                edgeGlowIntensity = prefs.getFloat("edgeGlowIntensity", 0.5f),
+                edgeLuma = prefs.getFloat("edgeLuma", 2.5f),
+                atmosphericOpacity = prefs.getFloat("atmosphericOpacity", 1.0f),
+                atmosphericAmount = prefs.getFloat("atmosphericAmount", 1.0f),
+                atmosphericLuma = prefs.getFloat("atmosphericLuma", 2.0f),
                 rotation = prefs.getFloat("rotation", 0.0f),
                 stretch = prefs.getFloat("stretch", 1.0f),
                 horizontalSkew = prefs.getFloat("horizontalSkew", 0.0f),
@@ -130,7 +156,8 @@ data class WallpaperConfig(
                 dateColor = prefs.getInt("dateColor", -1),
                 dateFormat = prefs.getString("dateFormat", "EEE, MMM dd") ?: "EEE, MMM dd",
                 dateAllCaps = prefs.getBoolean("dateAllCaps", true),
-                dateBold = prefs.getBoolean("dateBold", false)
+                dateBold = prefs.getBoolean("dateBold", false),
+                dateLiquidGlassEnabled = prefs.getBoolean("dateLiquidGlassEnabled", true)
             )
         }
     }

@@ -525,6 +525,44 @@ fun DateSettingsTabContent(
                     )
                 )
             }
+            HorizontalDivider(color = AppColors.BorderDark)
+            val removeGlass = !config.dateLiquidGlassEnabled
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = isEnabled) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChanged(config.copy(dateLiquidGlassEnabled = !config.dateLiquidGlassEnabled))
+                    }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Remove Glass Style",
+                        color = if (isEnabled) Color.White else Color.Gray,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        "Keep date solid when Liquid Glass is active",
+                        color = AppColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = removeGlass,
+                    onCheckedChange = { shouldRemove ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onConfigChanged(config.copy(dateLiquidGlassEnabled = !shouldRemove))
+                    },
+                    enabled = isEnabled,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = AppColors.AccentGold,
+                        checkedTrackColor = AppColors.AccentGold.copy(alpha = 0.4f)
+                    )
+                )
+            }
         }
 
         if (!isEnabled) UnlockControlsHint()
