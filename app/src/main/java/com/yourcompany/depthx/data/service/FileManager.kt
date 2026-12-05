@@ -3,7 +3,14 @@ package com.yourcompany.depthx.data.service
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import android.media.ExifInterface
@@ -215,4 +222,109 @@ object FileManager {
         } catch (_: Exception) {
         }
     }
+
+    suspend fun createSampleWallpaper(context: Context): Pair<String, String> =
+        withContext(Dispatchers.IO) {
+            val w = 1080
+            val h = 2400
+            val wallpapersDir = getAppDirectory(context)
+            val ts = System.currentTimeMillis()
+            val bgFile = File(wallpapersDir, "sample_bg_$ts.jpg")
+            val fgFile = File(wallpapersDir, "sample_fg_$ts.png")
+
+            // 1. Foreground peak path (rises into clock area around 27%..35% height)
+            val peakPath = Path().apply {
+                moveTo(0f, h * 0.62f)
+                lineTo(w * 0.16f, h * 0.44f)
+                lineTo(w * 0.28f, h * 0.49f)
+                lineTo(w * 0.50f, h * 0.27f)
+                lineTo(w * 0.72f, h * 0.46f)
+                lineTo(w * 0.86f, h * 0.39f)
+                lineTo(w.toFloat(), h * 0.56f)
+                lineTo(w.toFloat(), h.toFloat())
+                lineTo(0f, h.toFloat())
+                close()
+            }
+
+            // 2. Render full background (sky + glow + distant ridge + foreground peak)
+            val bgBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val bgCanvas = Canvas(bgBitmap)
+
+            val skyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, h * 0.65f,
+                    intArrayOf(
+                        Color.parseColor("#0B1026"),
+                        Color.parseColor("#1D2B64"),
+                        Color.parseColor("#7B4397"),
+                        Color.parseColor("#DC6B5A")
+                    ),
+                    floatArrayOf(0f, 0.38f, 0.72f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            bgCanvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), skyPaint)
+
+            val orbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    w * 0.50f, h * 0.28f, w * 0.48f,
+                    intArrayOf(
+                        Color.parseColor("#FFF3B0"),
+                        Color.parseColor("#66FF9E80"),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            bgCanvas.drawCircle(w * 0.50f, h * 0.28f, w * 0.48f, orbPaint)
+
+            // Distant misty ridge
+            val backRidge = Path().apply {
+                moveTo(0f, h * 0.52f)
+                lineTo(w * 0.24f, h * 0.38f)
+                lineTo(w * 0.54f, h * 0.46f)
+                lineTo(w * 0.80f, h * 0.34f)
+                lineTo(w.toFloat(), h * 0.48f)
+                lineTo(w.toFloat(), h.toFloat())
+                lineTo(0f, h.toFloat())
+                close()
+            }
+            val backRidgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#251D44")
+            }
+            bgCanvas.drawPath(backRidge, backRidgePaint)
+
+            // Foreground peak paint
+            val peakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, h * 0.27f, 0f, h.toFloat(),
+                    intArrayOf(
+                        Color.parseColor("#1E1A36"),
+                        Color.parseColor("#0D0B18"),
+                        Color.parseColor("#05050A")
+                    ),
+                    floatArrayOf(0f, 0.38f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            bgCanvas.drawPath(peakPath, peakPaint)
+
+            FileOutputStream(bgFile).use { out ->
+                bgBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            bgBitmap.recycle()
+
+            // 3. Render transparent foreground cutout PNG (only the foreground peak)
+            val fgBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val fgCanvas = Canvas(fgBitmap)
+            fgCanvas.drawPath(peakPath, peakPaint)
+
+            FileOutputStream(fgFile).use { out ->
+                fgBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            fgBitmap.recycle()
+
+            bgFile.absolutePath to fgFile.absolutePath
+        }
 }
