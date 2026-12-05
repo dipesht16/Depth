@@ -106,6 +106,62 @@ object FileManager {
         return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
     }
 
+    suspend fun createCenterCroppedCanvas(
+        context: Context,
+        sourcePath: String,
+        targetScreenW: Int,
+        targetScreenH: Int
+    ): String = withContext(Dispatchers.IO) {
+        val src = BitmapFactory.decodeFile(sourcePath) ?: return@withContext sourcePath
+        val screenW = targetScreenW.coerceAtLeast(1)
+        val screenH = targetScreenH.coerceAtLeast(1)
+        val targetAspect = screenW.toFloat() / screenH.toFloat()
+        val srcAspect = src.width.toFloat() / src.height.toFloat()
+
+        // If already matching aspect ratio closely, reuse sourcePath
+        if (kotlin.math.abs(srcAspect - targetAspect) < 0.01f) {
+            src.recycle()
+            return@withContext sourcePath
+        }
+
+        val srcRect = if (srcAspect > targetAspect) {
+            val cropW = (src.height * targetAspect).toInt().coerceIn(1, src.width)
+            val left = (src.width - cropW) / 2
+            android.graphics.Rect(left, 0, left + cropW, src.height)
+        } else {
+            val cropH = (src.width / targetAspect).toInt().coerceIn(1, src.height)
+            val top = (src.height - cropH) / 2
+            android.graphics.Rect(0, top, src.width, top + cropH)
+        }
+
+        val outW = screenW.coerceAtMost(1440)
+        val outH = (outW * (screenH.toFloat() / screenW.toFloat())).toInt().coerceAtLeast(1)
+        val outBitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(outBitmap)
+        canvas.drawBitmap(
+            src,
+            srcRect,
+            android.graphics.Rect(0, 0, outW, outH),
+            android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        )
+        src.recycle()
+
+        val saved = saveCroppedBitmap(context, outBitmap)
+        outBitmap.recycle()
+        saved
+    }
+
+    suspend fun saveCroppedBitmap(context: Context, bitmap: Bitmap): String =
+        withContext(Dispatchers.IO) {
+            val wallpapersDir = getAppDirectory(context)
+            val timestamp = System.currentTimeMillis()
+            val destFile = File(wallpapersDir, "original_${timestamp}_crop.jpg")
+            FileOutputStream(destFile).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
+            }
+            destFile.absolutePath
+        }
+
     suspend fun saveForegroundBitmap(context: Context, bitmap: Bitmap, suffix: String = ""): String =
         withContext(Dispatchers.IO) {
             val wallpapersDir = getAppDirectory(context)

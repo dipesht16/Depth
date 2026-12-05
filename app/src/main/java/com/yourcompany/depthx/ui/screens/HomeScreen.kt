@@ -1,8 +1,14 @@
 package com.yourcompany.depthx.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -45,12 +52,16 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -66,13 +77,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.model.WallpaperProject
 import com.yourcompany.depthx.data.repository.ProjectRepository
 import com.yourcompany.depthx.ui.components.FrostedActionButton
+import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.components.ProjectCard
 import com.yourcompany.depthx.ui.theme.AppColors
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -89,7 +103,7 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     val repo = remember { ProjectRepository(context) }
     val snackbarHostState = remember { SnackbarHostState() }
-    val hazeState = remember { HazeState() }
+    val backdrop = rememberLayerBackdrop()
     val gridState = rememberLazyGridState()
 
     var projects by remember { mutableStateOf<List<WallpaperProject>>(emptyList()) }
@@ -98,6 +112,18 @@ fun HomeScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<WallpaperProject?>(null) }
     var isFabTucked by remember { mutableStateOf(false) }
+    var useOpticalLens by remember { mutableStateOf(AppSettings.load(context).liquidGlassLens) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                useOpticalLens = AppSettings.load(context).liquidGlassLens
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(gridState) {
         var prevIndex = 0
@@ -148,97 +174,81 @@ fun HomeScreen(
 
     Scaffold(
         containerColor = AppColors.PrimaryBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppColors.PrimaryBg),
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Layers,
-                            contentDescription = null,
-                            tint = AppColors.AccentGold,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Depth Wallpaper",
-                            color = Color.White,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.3.sp
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Settings",
-                            tint = AppColors.TextSecondary
-                        )
-                    }
-                }
-            )
-        }
-    ) { padding ->
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { _ ->
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
+            modifier = Modifier.fillMaxSize()
         ) {
-            // Atmospheric dark backdrop so the frosted glass buttons always have depth & light to refract
+            // Capture ONLY background + grid in layerBackdrop; foreground drawBackdrop buttons must be siblings outside it
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(state = hazeState)
-                    .background(AppColors.PrimaryBg)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF283593).copy(alpha = 0.24f),
-                                Color.Transparent
-                            ),
-                            center = Offset(220f, 380f),
-                            radius = 700f
-                        )
-                    )
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF6A1B9A).copy(alpha = 0.18f),
-                                Color.Transparent
-                            ),
-                            center = Offset(820f, 1250f),
-                            radius = 750f
-                        )
-                    )
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF00695C).copy(alpha = 0.14f),
-                                Color.Transparent
-                            ),
-                            center = Offset(500f, 1750f),
-                            radius = 650f
-                        )
-                    )
-            )
+                    .layerBackdrop(backdrop)
+            ) {
+                // Slow-breathing dark aurora mesh so Liquid Glass refracts subtle living color
+                val infiniteTransition = rememberInfiniteTransition(label = "auroraMesh")
+                val drift1 by infiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(14000, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "drift1"
+                )
+                val drift2 by infiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(18000, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "drift2"
+                )
 
-            when {
-                isLoading -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = AppColors.AccentGold)
-                    }
-                }
-                projects.isEmpty() -> {
-                    EmptyProjectsState(
-                        hazeState = hazeState,
-                        onCreateClick = { onOpenStudio(null) }
-                    )
-                }
-                else -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(AppColors.PrimaryBg)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF283593).copy(alpha = 0.28f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(180f + drift1 * 240f, 320f + drift2 * 220f),
+                                radius = 780f
+                            )
+                        )
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF6A1B9A).copy(alpha = 0.22f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(860f - drift2 * 260f, 1180f - drift1 * 200f),
+                                radius = 820f
+                            )
+                        )
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF00695C).copy(alpha = 0.16f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(420f + drift2 * 200f, 1680f - drift1 * 180f),
+                                radius = 720f
+                            )
+                        )
+                )
+
+                if (!isLoading && projects.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(top = 64.dp)
+                    ) {
                         // Sort Row
                         Row(
                             modifier = Modifier
@@ -285,16 +295,14 @@ fun HomeScreen(
                             }
                         }
 
-                        // Project Grid (Haze source for bottom-right frosted FAB)
+                        // Project Grid
                         LazyVerticalGrid(
                             state = gridState,
                             columns = GridCells.Fixed(2),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .hazeSource(state = hazeState)
+                            modifier = Modifier.fillMaxSize()
                         ) {
                             itemsIndexed(projects, key = { _, item -> item.id }) { index, project ->
                                 ProjectCard(
@@ -328,11 +336,63 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
 
-                    // Floating Frosted + Button with scroll-driven tuck/scale
+            // Consistent Liquid Glass Top Header across all screens
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Layers,
+                        contentDescription = null,
+                        tint = AppColors.AccentGold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Depth Wallpaper",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.3.sp
+                    )
+                }
+                LiquidGlassIconButton(
+                    icon = Icons.Rounded.Settings,
+                    contentDescription = "Settings",
+                    backdrop = backdrop,
+                    useOpticalLens = useOpticalLens,
+                    onClick = onOpenSettings
+                )
+            }
+
+            when {
+                isLoading -> {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = AppColors.AccentGold)
+                    }
+                }
+                projects.isEmpty() -> {
+                    EmptyProjectsState(
+                        backdrop = backdrop,
+                        useOpticalLens = useOpticalLens,
+                        onCreateClick = { onOpenStudio(null) }
+                    )
+                }
+                else -> {
+                    // Floating Liquid Glass + Button with scroll-driven tuck/scale
                     FrostedActionButton(
                         icon = Icons.Rounded.Add,
-                        hazeState = hazeState,
+                        backdrop = backdrop,
+                        useOpticalLens = useOpticalLens,
                         onClick = { onOpenStudio(null) },
                         shape = CircleShape,
                         modifier = Modifier
@@ -386,7 +446,8 @@ fun HomeScreen(
 
 @Composable
 private fun EmptyProjectsState(
-    hazeState: HazeState,
+    backdrop: Backdrop,
+    useOpticalLens: Boolean,
     onCreateClick: () -> Unit
 ) {
     Column(
@@ -441,7 +502,8 @@ private fun EmptyProjectsState(
         FrostedActionButton(
             text = "Create Wallpaper",
             icon = Icons.Rounded.Add,
-            hazeState = hazeState,
+            backdrop = backdrop,
+            useOpticalLens = useOpticalLens,
             shape = RoundedCornerShape(30.dp),
             onClick = onCreateClick
         )

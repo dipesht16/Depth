@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.yourcompany.depthx"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.yourcompany.depthx"
@@ -63,7 +63,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.mlkit.subject.segmentation)
     implementation(libs.coil.compose)
-    implementation(libs.haze)
+    implementation(libs.backdrop)
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)

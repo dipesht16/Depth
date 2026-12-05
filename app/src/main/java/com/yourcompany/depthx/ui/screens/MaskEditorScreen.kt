@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +43,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -49,8 +50,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +76,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -84,6 +84,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.yourcompany.depthx.data.model.AppSettings
+import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
+import com.yourcompany.depthx.ui.components.LiquidGlassLoadingCard
+import com.yourcompany.depthx.ui.components.LiquidGlassPillBar
+import com.yourcompany.depthx.ui.components.bitChordGlass
 import com.yourcompany.depthx.ui.theme.AppColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -98,7 +105,6 @@ data class DrawingStroke(
     val isErase: Boolean
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MaskEditorScreen(
     originalImagePath: String,
@@ -106,9 +112,12 @@ fun MaskEditorScreen(
     onApply: (ByteArray) -> Unit,
     onCancel: () -> Unit
 ) {
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val useOpticalLens = remember { AppSettings.load(context).liquidGlassLens }
+    val backdrop = rememberLayerBackdrop()
 
     var originalBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var maskBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -156,91 +165,10 @@ fun MaskEditorScreen(
     BackHandler { handleBack() }
 
     Scaffold(
-        containerColor = AppColors.PrimaryBg,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppColors.PrimaryBg),
-                navigationIcon = {
-                    IconButton(onClick = { handleBack() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
-                    }
-                },
-                title = {
-                    Text(
-                        text = "Refine Object Mask",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                actions = {
-                    IconButton(
-                        enabled = strokes.isNotEmpty(),
-                        onClick = {
-                            if (strokes.isNotEmpty()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                redoStrokes.add(strokes.removeAt(strokes.lastIndex))
-                            }
-                        }
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Undo,
-                            contentDescription = "Undo",
-                            tint = if (strokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.24f)
-                        )
-                    }
-                    IconButton(
-                        enabled = redoStrokes.isNotEmpty(),
-                        onClick = {
-                            if (redoStrokes.isNotEmpty()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                strokes.add(redoStrokes.removeAt(redoStrokes.lastIndex))
-                            }
-                        }
-                    ) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.Redo,
-                            contentDescription = "Redo",
-                            tint = if (redoStrokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.24f)
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            if (strokes.isNotEmpty() || redoStrokes.isNotEmpty()) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                strokes.clear()
-                                redoStrokes.clear()
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Reset Strokes", tint = Color.White)
-                    }
-                    IconButton(
-                        enabled = isImagesLoaded && !isGenerating,
-                        onClick = {
-                            val orig = originalBitmap ?: return@IconButton
-                            isGenerating = true
-                            scope.launch {
-                                val bytes = generateCutoutPng(
-                                    original = orig,
-                                    initialMask = maskBitmap,
-                                    strokes = strokes.toList(),
-                                    viewWidth = canvasWidthPx,
-                                    viewHeight = canvasHeightPx
-                                )
-                                isGenerating = false
-                                onApply(bytes)
-                            }
-                        }
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = "Apply Refinements", tint = AppColors.AccentGold)
-                    }
-                }
-            )
-        }
-    ) { padding ->
+        containerColor = AppColors.PrimaryBg
+    ) { _ ->
         if (!isImagesLoaded) {
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = AppColors.AccentGold)
             }
             return@Scaffold
@@ -250,15 +178,26 @@ fun MaskEditorScreen(
         val origImageBitmap = remember(orig) { orig.asImageBitmap() }
         val maskImageBitmap = remember(maskBitmap) { maskBitmap?.asImageBitmap() }
 
-        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Spacer(modifier = Modifier.height(16.dp))
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(top = 64.dp)
+            ) {
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Interactive Canvas Container
-                BoxWithConstraints(
+                // Interactive Canvas Container (wrapped in layerBackdrop; glass controls sit outside it)
+                Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .layerBackdrop(backdrop)
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -406,53 +345,61 @@ fun MaskEditorScreen(
                                 }
                             }
                         }
-
-                        // Reset Zoom pill
-                        if (zoomScale > 1.001f) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(12.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(Color.Black.copy(alpha = 0.7f))
-                                    .border(1.5.dp, AppColors.AccentGold, RoundedCornerShape(20.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        zoomScale = 1f
-                                        panOffset = Offset.Zero
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    Icons.Rounded.ZoomOutMap,
-                                    contentDescription = null,
-                                    tint = AppColors.AccentGold,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Reset Zoom",
-                                    color = AppColors.AccentGold,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
                     }
+                }
+
+                // Reset Zoom Liquid Glass pill (sibling outside layerBackdrop)
+                if (zoomScale > 1.001f) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 12.dp, end = 28.dp)
+                            .bitChordGlass(
+                                backdrop = backdrop,
+                                shape = RoundedCornerShape(20.dp),
+                                useOpticalLens = useOpticalLens
+                            )
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                zoomScale = 1f
+                                panOffset = Offset.Zero
+                            }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            Icons.Rounded.ZoomOutMap,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Reset Zoom",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Bottom Controls Sheet
+                // Bottom Liquid Glass Controls Panel
+                val panelShape = RoundedCornerShape(24.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            Color(0xFF0F0F0F),
-                            RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                        .bitChordGlass(
+                            backdrop = backdrop,
+                            shape = panelShape,
+                            useOpticalLens = useOpticalLens
                         )
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp)
+                        .clip(panelShape)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Circle, contentDescription = null, tint = Color.White.copy(alpha = 0.54f), modifier = Modifier.size(12.dp))
@@ -516,22 +463,127 @@ fun MaskEditorScreen(
                 }
             }
 
+            // Consistent Liquid Glass Header
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                LiquidGlassIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    backdrop = backdrop,
+                    useOpticalLens = useOpticalLens,
+                    onClick = { handleBack() }
+                )
+
+                Text(
+                    text = "Refine Mask",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                LiquidGlassPillBar(
+                    backdrop = backdrop,
+                    useOpticalLens = useOpticalLens
+                ) {
+                    IconButton(
+                        enabled = strokes.isNotEmpty(),
+                        onClick = {
+                            if (strokes.isNotEmpty()) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                redoStrokes.add(strokes.removeAt(strokes.lastIndex))
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Undo,
+                            contentDescription = "Undo",
+                            tint = if (strokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        enabled = redoStrokes.isNotEmpty(),
+                        onClick = {
+                            if (redoStrokes.isNotEmpty()) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                strokes.add(redoStrokes.removeAt(redoStrokes.lastIndex))
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.Redo,
+                            contentDescription = "Redo",
+                            tint = if (redoStrokes.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.28f),
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            if (strokes.isNotEmpty() || redoStrokes.isNotEmpty()) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                strokes.clear()
+                                redoStrokes.clear()
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Reset Strokes",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    IconButton(
+                        enabled = isImagesLoaded && !isGenerating,
+                        onClick = {
+                            val currentOrig = originalBitmap ?: return@IconButton
+                            isGenerating = true
+                            scope.launch {
+                                val bytes = generateCutoutPng(
+                                    original = currentOrig,
+                                    initialMask = maskBitmap,
+                                    strokes = strokes.toList(),
+                                    viewWidth = canvasWidthPx,
+                                    viewHeight = canvasHeightPx
+                                )
+                                isGenerating = false
+                                onApply(bytes)
+                            }
+                        },
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = "Apply Refinements",
+                            tint = AppColors.AccentGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+
             if (isGenerating) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.7f)),
+                        .background(Color.Black.copy(alpha = 0.35f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(color = AppColors.AccentGold)
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Generating refined cutout...",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                    LiquidGlassLoadingCard(
+                        message = "Generating refined cutout...",
+                        backdrop = backdrop,
+                        useOpticalLens = useOpticalLens
+                    )
                 }
             }
         }
@@ -601,30 +653,33 @@ private fun MaskModeButton(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(30.dp))
-            .background(if (isActive) Color(0xFF2C2C1A) else Color(0xFF161616))
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                color = if (isActive) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.04f),
+                shape = RoundedCornerShape(18.dp)
+            )
             .border(
-                width = 1.5.dp,
-                color = if (isActive) AppColors.AccentGold else AppColors.BorderDark,
-                shape = RoundedCornerShape(30.dp)
+                width = 0.8.dp,
+                color = if (isActive) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.10f),
+                shape = RoundedCornerShape(18.dp)
             )
             .clickable { onClick() }
-            .padding(vertical = 12.dp, horizontal = 4.dp),
+            .padding(vertical = 11.dp, horizontal = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (isActive) AppColors.AccentGold else Color.White.copy(alpha = 0.54f),
+            tint = if (isActive) Color.White else Color.White.copy(alpha = 0.65f),
             modifier = Modifier.size(18.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = label,
-            color = if (isActive) AppColors.AccentGold else Color.White.copy(alpha = 0.7f),
+            color = if (isActive) Color.White else Color.White.copy(alpha = 0.65f),
             fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1
         )
     }

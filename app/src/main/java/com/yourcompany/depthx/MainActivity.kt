@@ -1,3 +1,4 @@
+
 package com.yourcompany.depthx
 
 import android.os.Bundle
@@ -22,6 +23,8 @@ import com.yourcompany.depthx.data.model.WallpaperConfig
 import com.yourcompany.depthx.data.model.WallpaperData
 import com.yourcompany.depthx.data.model.WallpaperProject
 import com.yourcompany.depthx.data.service.FileManager
+import com.yourcompany.depthx.data.service.SegmentationService
+import com.yourcompany.depthx.ui.screens.CropScreen
 import com.yourcompany.depthx.ui.screens.HomeScreen
 import com.yourcompany.depthx.ui.screens.MaskEditorScreen
 import com.yourcompany.depthx.ui.screens.OnboardingScreen
@@ -48,6 +51,7 @@ private object Routes {
     const val HOME = "home"
     const val STUDIO = "studio"
     const val PREVIEW = "preview"
+    const val CROP = "crop"
     const val MASK_EDITOR = "mask_editor"
     const val SETTINGS = "settings"
 }
@@ -126,6 +130,7 @@ private fun DepthXApp() {
                 onDataChanged = { studioData = it },
                 onConfigChanged = { studioConfig = it },
                 onOpenPreview = { navController.navigate(Routes.PREVIEW) },
+                onOpenCrop = { navController.navigate(Routes.CROP) },
                 onOpenMaskEditor = { navController.navigate(Routes.MASK_EDITOR) },
                 onBack = {
                     homeRefreshSignal++
@@ -143,6 +148,33 @@ private fun DepthXApp() {
                 config = studioConfig,
                 onClose = { navController.popBackStack() }
             )
+        }
+
+        composable(Routes.CROP) {
+            val cropSourcePath = studioData.sourceImagePath ?: studioData.originalImagePath
+            if (cropSourcePath != null) {
+                CropScreen(
+                    imagePath = cropSourcePath,
+                    onApplyCrop = { croppedBitmap ->
+                        val newOrigPath = FileManager.saveCroppedBitmap(context, croppedBitmap)
+                        croppedBitmap.recycle()
+                        val newMaskPath = SegmentationService.segmentSubject(context, newOrigPath)
+                        if (editingProject == null) {
+                            if (studioData.originalImagePath != cropSourcePath) {
+                                FileManager.deleteImage(studioData.originalImagePath)
+                            }
+                            FileManager.deleteImage(studioData.foregroundImagePath)
+                        }
+                        studioData = studioData.copy(
+                            originalImagePath = newOrigPath,
+                            sourceImagePath = cropSourcePath,
+                            foregroundImagePath = newMaskPath
+                        )
+                        navController.popBackStack()
+                    },
+                    onCancel = { navController.popBackStack() }
+                )
+            }
         }
 
         composable(Routes.MASK_EDITOR) {

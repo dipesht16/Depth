@@ -1,27 +1,28 @@
 package com.yourcompany.depthx.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.model.WallpaperConfig
 import com.yourcompany.depthx.data.model.WallpaperData
+import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.components.WallpaperPreview
 import com.yourcompany.depthx.ui.theme.AppColors
 
@@ -31,6 +32,10 @@ fun PreviewScreen(
     config: WallpaperConfig,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
+    val useOpticalLens = remember { AppSettings.load(context).liquidGlassLens }
+    val backdrop = rememberLayerBackdrop()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -41,26 +46,22 @@ fun PreviewScreen(
             data = data,
             config = config,
             showFrame = false,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .layerBackdrop(backdrop)
         )
 
-        // Close button top-right
-        Box(
+        // Consistent Liquid Glass Close button top-right
+        LiquidGlassIconButton(
+            icon = Icons.Rounded.Close,
+            contentDescription = "Close Preview",
+            backdrop = backdrop,
+            useOpticalLens = useOpticalLens,
+            onClick = onClose,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(16.dp)
-                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "Close Preview",
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
+        )
 
         // Simulated Home Indicator
         Box(

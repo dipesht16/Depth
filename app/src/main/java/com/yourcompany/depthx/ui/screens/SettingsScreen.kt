@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -26,10 +28,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -37,7 +36,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,18 +53,21 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.yourcompany.depthx.data.model.AppSettings
 import com.yourcompany.depthx.data.service.FileManager
+import com.yourcompany.depthx.ui.components.LiquidGlassIconButton
 import com.yourcompany.depthx.ui.theme.AppColors
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val backdrop = rememberLayerBackdrop()
 
     var settings by remember { mutableStateOf(AppSettings.load(context)) }
     var showClearCacheDialog by remember { mutableStateOf(false) }
@@ -80,37 +81,19 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     Scaffold(
         containerColor = AppColors.PrimaryBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            CenterAlignedTopAppBar(
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = AppColors.PrimaryBg),
-                title = {
-                    Text(
-                        text = "Settings",
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White
-                        )
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(vertical = 8.dp)
-        ) {
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { _ ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .layerBackdrop(backdrop)
+                    .background(AppColors.PrimaryBg)
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(top = 68.dp, bottom = 16.dp)
+            ) {
             SectionTitle("Performance")
             QualityPresetCard(
                 selected = settings.qualityPreset,
@@ -131,6 +114,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                 subtitle = "Overlay 3×3 grid for positioning",
                 checked = settings.showGrid,
                 onCheckedChange = { updateSettings(settings.copy(showGrid = it)) }
+            )
+            val supportsLens = remember { AppSettings.supportsOpticalLens() }
+            SettingsSwitchCard(
+                title = "Liquid Glass Lens Effect",
+                subtitle = if (supportsLens) {
+                    "Optical refraction & chromatic aberration"
+                } else {
+                    "Requires Android 13 or higher"
+                },
+                checked = settings.liquidGlassLens && supportsLens,
+                enabled = supportsLens,
+                onCheckedChange = { updateSettings(settings.copy(liquidGlassLens = it)) }
             )
 
             SectionTitle("Data & Storage")
@@ -153,6 +148,32 @@ fun SettingsScreen(onBack: () -> Unit) {
             SettingsInfoCard("Package", context.packageName)
 
             Spacer(modifier = Modifier.height(40.dp))
+            }
+
+            // Consistent Liquid Glass Header
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                LiquidGlassIconButton(
+                    icon = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Back",
+                    backdrop = backdrop,
+                    useOpticalLens = settings.liquidGlassLens,
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                )
+                Text(
+                    text = "Settings",
+                    color = Color.White,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
         }
     }
 
@@ -294,6 +315,7 @@ private fun SettingsSwitchCard(
     title: String,
     subtitle: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
     Row(
@@ -302,18 +324,23 @@ private fun SettingsSwitchCard(
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(AppColors.CardBg)
-            .clickable { onCheckedChange(!checked) }
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 15.sp)
+            Text(
+                text = title,
+                color = if (enabled) Color.White else AppColors.TextMuted,
+                fontSize = 15.sp
+            )
             Text(subtitle, color = AppColors.TextMuted, fontSize = 12.sp)
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = AppColors.AccentGold,
                 checkedTrackColor = AppColors.AccentGold.copy(alpha = 0.3f)
