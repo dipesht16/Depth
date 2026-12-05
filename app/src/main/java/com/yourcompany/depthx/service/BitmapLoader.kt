@@ -2,8 +2,12 @@ package com.yourcompany.depthx.service
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.util.Log
 import java.io.File
+import kotlin.math.max
 
 object BitmapLoader {
     private const val TAG = "BitmapLoader"
@@ -37,11 +41,22 @@ object BitmapLoader {
             val decodedBitmap = BitmapFactory.decodeFile(path, options) ?: return null
 
             if (decodedBitmap.width != targetWidth || decodedBitmap.height != targetHeight) {
-                val scaledBitmap = Bitmap.createScaledBitmap(decodedBitmap, targetWidth, targetHeight, true)
-                if (scaledBitmap != decodedBitmap) {
-                    decodedBitmap.recycle()
+                val outBitmap = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(outBitmap)
+                val scale = max(
+                    targetWidth.toFloat() / decodedBitmap.width.toFloat(),
+                    targetHeight.toFloat() / decodedBitmap.height.toFloat()
+                )
+                val dx = (targetWidth - decodedBitmap.width * scale) / 2f
+                val dy = (targetHeight - decodedBitmap.height * scale) / 2f
+                val matrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(dx, dy)
                 }
-                scaledBitmap
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                canvas.drawBitmap(decodedBitmap, matrix, paint)
+                decodedBitmap.recycle()
+                outBitmap
             } else {
                 decodedBitmap
             }

@@ -89,6 +89,16 @@ class DepthWallpaperService : WallpaperService() {
             }
         }
 
+        override fun onSurfaceCreated(holder: SurfaceHolder?) {
+            super.onSurfaceCreated(holder)
+            val frame = holder?.surfaceFrame
+            if (frame != null && frame.width() > 0 && frame.height() > 0) {
+                this.canvasWidth = frame.width()
+                this.canvasHeight = frame.height()
+            }
+            loadConfigAndBitmaps()
+        }
+
         override fun onSurfaceChanged(holder: SurfaceHolder?, format: Int, width: Int, height: Int) {
             super.onSurfaceChanged(holder, format, width, height)
             this.canvasWidth = width
@@ -103,6 +113,9 @@ class DepthWallpaperService : WallpaperService() {
 
         override fun onSurfaceRedrawNeeded(holder: SurfaceHolder?) {
             super.onSurfaceRedrawNeeded(holder)
+            if (backgroundBitmap == null || backgroundBitmap?.isRecycled == true) {
+                loadConfigAndBitmaps()
+            }
             drawWallpaper()
         }
 
@@ -116,12 +129,12 @@ class DepthWallpaperService : WallpaperService() {
             config = WallpaperConfig.fromSharedPreferences(this@DepthWallpaperService)
 
             if (canvasWidth > 0 && canvasHeight > 0) {
-                if (backgroundBitmap == null || oldConfig?.backgroundPath != config.backgroundPath) {
-                    backgroundBitmap?.recycle()
+                if (backgroundBitmap == null || backgroundBitmap?.isRecycled == true || oldConfig?.backgroundPath != config.backgroundPath) {
+                    if (backgroundBitmap?.isRecycled == false) backgroundBitmap?.recycle()
                     backgroundBitmap = BitmapLoader.loadOptimizedBitmap(config.backgroundPath, canvasWidth, canvasHeight)
                 }
-                if (foregroundBitmap == null || oldConfig?.foregroundPath != config.foregroundPath) {
-                    foregroundBitmap?.recycle()
+                if (foregroundBitmap == null || foregroundBitmap?.isRecycled == true || oldConfig?.foregroundPath != config.foregroundPath) {
+                    if (foregroundBitmap?.isRecycled == false) foregroundBitmap?.recycle()
                     foregroundBitmap = BitmapLoader.loadOptimizedBitmap(config.foregroundPath, canvasWidth, canvasHeight)
                 }
             }
@@ -170,7 +183,18 @@ class DepthWallpaperService : WallpaperService() {
         private fun drawWallpaper() {
             if (!isVisible || canvasWidth <= 0 || canvasHeight <= 0) return
 
-            val canvas = surfaceHolder.lockCanvas() ?: return
+            if (!::config.isInitialized ||
+                ((backgroundBitmap == null || backgroundBitmap?.isRecycled == true) && !config.backgroundPath.isNullOrEmpty()) ||
+                ((foregroundBitmap == null || foregroundBitmap?.isRecycled == true) && !config.foregroundPath.isNullOrEmpty())
+            ) {
+                loadConfigAndBitmaps()
+            }
+
+            val canvas = try {
+                surfaceHolder.lockHardwareCanvas()
+            } catch (_: Exception) {
+                surfaceHolder.lockCanvas()
+            } ?: return
             try {
                 drawBackground(canvas)
                 drawClock(canvas)
@@ -197,21 +221,17 @@ class DepthWallpaperService : WallpaperService() {
 
         private fun drawClock(canvas: Canvas) {
             val time = getCurrentTime()
-            val x = (canvasWidth / 2f) + (config.horizontalPos - 0.48f) * canvasWidth * 2f
-            val clockY = config.verticalPos * canvasHeight
-            val fontMetrics = clockPaint.fontMetrics
-            val y = clockY - fontMetrics.ascent
-
-            canvas.save()
-            val pivotX = x
-            val pivotY = clockY + (fontMetrics.descent - fontMetrics.ascent) / 2f
-            applyTransformations(canvas, pivotX, pivotY)
-
-            if (config.edgeStrokeEnabled || config.strokeEnabled) {
-                canvas.drawText(time, x, y, strokePaint)
-            }
-            canvas.drawText(time, x, y, clockPaint)
-            canvas.restore()
+            val density = resources.displayMetrics.density
+            ClockGlassRenderer.drawClockLayer(
+                canvas = canvas,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight,
+                density = density,
+                timeText = time,
+                config = config,
+                typeface = FontHelper.getTypeface(this@DepthWallpaperService, config.fontFamily),
+                backgroundBitmap = backgroundBitmap
+            )
         }
 
         private fun applyTransformations(canvas: Canvas, pivotX: Float, pivotY: Float) {
@@ -239,13 +259,14 @@ class DepthWallpaperService : WallpaperService() {
         }
 
         private fun getCurrentTime(): String {
-            val sdf = when (config.clockFormat) {
-                "HH:MM:SS" -> SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-                "HH.MM" -> SimpleDateFormat("HH.mm", Locale.getDefault())
-                "HH/MM" -> SimpleDateFormat("HH/mm", Locale.getDefault())
-                else -> SimpleDateFormat("HH:mm", Locale.getDefault())
+            val hourToken = if (config.is24HourFormat) "HH" else "hh"
+            val pattern = when (config.clockFormat) {
+                "HH:MM:SS" -> "$hourToken:mm:ss"
+                "HH.MM" -> "$hourToken.mm"
+                "HH/MM" -> "$hourToken/mm"
+                else -> "$hourToken:mm"
             }
-            return sdf.format(Date())
+            return SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
         }
 
         private fun scheduleNextUpdate() {
@@ -272,24 +293,19 @@ class DepthWallpaperService : WallpaperService() {
         }
 
         private fun drawDate(canvas: Canvas) {
-            val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = config.dateColor
-                textSize = config.dateFontSize * canvasWidth
-                textAlign = Paint.Align.LEFT
-                typeface = if (config.dateBold) {
-                    Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                } else {
-                    Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-                }
-                setShadowLayer(4f, 0f, 2f, Color.argb(128, 0, 0, 0))
-            }
-
             var dateText = getFormattedDate()
             if (config.dateAllCaps) dateText = dateText.uppercase()
 
-            val x = config.dateHorizontalPos * canvasWidth
-            val y = config.dateVerticalPos * canvasHeight
-            canvas.drawText(dateText, x, y, datePaint)
+            ClockGlassRenderer.drawDateLayer(
+                canvas = canvas,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight,
+                density = resources.displayMetrics.density,
+                dateText = dateText,
+                config = config,
+                backgroundBitmap = backgroundBitmap,
+                alignTop = true
+            )
         }
 
         private fun getFormattedDate(): String {

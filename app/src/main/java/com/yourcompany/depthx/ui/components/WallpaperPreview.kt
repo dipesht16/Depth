@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
+import com.yourcompany.depthx.service.BitmapLoader
+import com.yourcompany.depthx.service.ClockGlassRenderer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -111,14 +113,14 @@ fun WallpaperPreview(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Tap Gallery Icon",
+                        text = "Tap to Choose Photo",
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "to select background image",
+                        text = "Select background image from gallery",
                         color = AppColors.TextSecondary,
                         fontSize = 11.sp,
                         textAlign = TextAlign.Center
@@ -126,121 +128,41 @@ fun WallpaperPreview(
                 }
             }
 
+            val bgForClock = remember(data.originalImagePath, config.liquidGlassClockEnabled, widthPx, heightPx) {
+                if (data.originalImagePath != null &&
+                    config.liquidGlassClockEnabled &&
+                    widthPx > 1f &&
+                    heightPx > 1f
+                ) {
+                    BitmapLoader.loadOptimizedBitmap(
+                        data.originalImagePath,
+                        widthPx.roundToInt().coerceAtLeast(1),
+                        heightPx.roundToInt().coerceAtLeast(1)
+                    )
+                } else null
+            }
+
             // Layer 2: Positioned & Transformed Clock (only when background is loaded)
             if (data.originalImagePath != null) {
-                val clockY = config.verticalPos * heightPx
-                val clockFontSizePx = config.fontSize * widthPx
-                val clockFontSizeSp = with(density) { clockFontSizePx.toSp() }
-                val fontFamily = remember(config.fontFamily) {
-                    FontHelper.getComposeFontFamily(context, config.fontFamily)
+                val typeface = remember(config.fontFamily) {
+                    FontHelper.getTypeface(context, config.fontFamily)
                 }
-                val baseStyle = TextStyle(
-                    fontSize = clockFontSizeSp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = fontFamily,
-                    letterSpacing = with(density) { (config.letterSpacing * clockFontSizePx).toSp() },
-                    shadow = if (config.shadowEnabled) {
-                        Shadow(
-                            color = Color.Black.copy(alpha = 0.5f),
-                            offset = Offset(0f, with(density) { 4.dp.toPx() }),
-                            blurRadius = with(density) { 8.dp.toPx() }
+                val timeText = remember(config.clockFormat, config.is24HourFormat) {
+                    formatPreviewClock(config.clockFormat, config.is24HourFormat)
+                }
+                val densityPx = density.density
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    drawIntoCanvas { canvas ->
+                        ClockGlassRenderer.drawClockLayer(
+                            canvas = canvas.nativeCanvas,
+                            canvasWidth = size.width.roundToInt(),
+                            canvasHeight = size.height.roundToInt(),
+                            density = densityPx,
+                            timeText = timeText,
+                            config = config,
+                            typeface = typeface,
+                            backgroundBitmap = bgForClock
                         )
-                    } else null
-                )
-
-                val shiftXPx = ((config.horizontalPos - 0.48f) * widthPx * 2f).roundToInt()
-
-                // Using native Canvas for exact skew + stretch + rotation parity with DepthWallpaperService
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset { IntOffset(shiftXPx, clockY.roundToInt()) }
-                        .alpha(config.textOpacity),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    val hasTransform = config.rotation != 0f ||
-                        config.stretch != 1f ||
-                        config.horizontalSkew != 0f ||
-                        config.verticalSkew != 0f ||
-                        config.bottomSkewH != 0f ||
-                        config.leftSkew != 0f
-
-                    if (!hasTransform) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (config.edgeStrokeEnabled || config.strokeEnabled) {
-                                val strokeWidthPx = with(density) {
-                                    ((if (config.strokeEnabled) 6f else 0f) +
-                                        (if (config.edgeStrokeEnabled) 2f else 0f)).dp.toPx()
-                                }
-                                Text(
-                                    text = "12:30",
-                                    textAlign = TextAlign.Center,
-                                    style = baseStyle.copy(
-                                        color = Color.Black.copy(alpha = 0.87f),
-                                        drawStyle = Stroke(width = strokeWidthPx, join = StrokeJoin.Round),
-                                        shadow = null
-                                    )
-                                )
-                            }
-                            Text(
-                                text = "12:30",
-                                textAlign = TextAlign.Center,
-                                style = baseStyle.copy(color = Color(config.fontColor))
-                            )
-                        }
-                    } else {
-                        // Native canvas rendering for exact 2D affine skews, stretch, and rotation
-                        val typeface = remember(config.fontFamily) {
-                            FontHelper.getTypeface(context, config.fontFamily)
-                        }
-                        val densityPx = density.density
-                        Canvas(modifier = Modifier.fillMaxWidth().height(with(density) { (clockFontSizePx * 1.4f).toDp() })) {
-                            drawIntoCanvas { canvas ->
-                                val nativeCanvas = canvas.nativeCanvas
-                                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                    color = config.fontColor
-                                    textSize = clockFontSizePx
-                                    textAlign = Paint.Align.CENTER
-                                    this.typeface = typeface
-                                    letterSpacing = config.letterSpacing / 100f
-                                    if (config.shadowEnabled) {
-                                        setShadowLayer(8f * densityPx, 0f, 4f * densityPx, android.graphics.Color.BLACK)
-                                    }
-                                }
-                                val fm = paint.fontMetrics
-                                val centerX = size.width / 2f
-                                val baseY = -fm.ascent
-                                val pivotY = (fm.descent - fm.ascent) / 2f
-
-                                nativeCanvas.save()
-                                if (config.rotation != 0f) {
-                                    nativeCanvas.rotate(config.rotation, centerX, pivotY)
-                                }
-                                if (config.stretch != 1f) {
-                                    nativeCanvas.scale(1f, config.stretch, centerX, pivotY)
-                                }
-                                val kx = config.horizontalSkew + config.bottomSkewH * 0.5f
-                                val ky = config.verticalSkew + config.leftSkew * 0.5f
-                                if (kx != 0f || ky != 0f) {
-                                    val m = android.graphics.Matrix()
-                                    m.setSkew(kx, ky, centerX, pivotY)
-                                    nativeCanvas.concat(m)
-                                }
-
-                                if (config.edgeStrokeEnabled || config.strokeEnabled) {
-                                    val sPaint = Paint(paint).apply {
-                                        color = android.graphics.Color.BLACK
-                                        style = Paint.Style.STROKE
-                                        strokeWidth = ((if (config.strokeEnabled) 6f else 0f) +
-                                            (if (config.edgeStrokeEnabled) 2f else 0f)) * densityPx
-                                        clearShadowLayer()
-                                    }
-                                    nativeCanvas.drawText("12:30", centerX, baseY, sPaint)
-                                }
-                                nativeCanvas.drawText("12:30", centerX, baseY, paint)
-                                nativeCanvas.restore()
-                            }
-                        }
                     }
                 }
             }
@@ -270,24 +192,42 @@ fun WallpaperPreview(
                 val dateText = remember(config.dateFormat, config.dateAllCaps) {
                     formatPreviewDate(config.dateFormat, config.dateAllCaps)
                 }
-                val dateX = (config.dateHorizontalPos * widthPx).roundToInt()
-                val dateY = (config.dateVerticalPos * heightPx).roundToInt()
-                val dateFontSp = with(density) { (config.dateFontSize * widthPx).toSp() }
+                if (config.liquidGlassClockEnabled && config.dateLiquidGlassEnabled) {
+                    val densityPx = density.density
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawIntoCanvas { canvas ->
+                            ClockGlassRenderer.drawDateLayer(
+                                canvas = canvas.nativeCanvas,
+                                canvasWidth = size.width.roundToInt(),
+                                canvasHeight = size.height.roundToInt(),
+                                density = densityPx,
+                                dateText = dateText,
+                                config = config,
+                                backgroundBitmap = bgForClock,
+                                alignTop = true
+                            )
+                        }
+                    }
+                } else {
+                    val dateX = (config.dateHorizontalPos * widthPx).roundToInt()
+                    val dateY = (config.dateVerticalPos * heightPx).roundToInt()
+                    val dateFontSp = with(density) { (config.dateFontSize * widthPx).toSp() }
 
-                Text(
-                    text = dateText,
-                    color = Color(config.dateColor),
-                    fontSize = dateFontSp,
-                    fontWeight = if (config.dateBold) FontWeight.Bold else FontWeight.Normal,
-                    style = TextStyle(
-                        shadow = Shadow(
-                            color = Color.Black.copy(alpha = 0.54f),
-                            offset = Offset(0f, with(density) { 2.dp.toPx() }),
-                            blurRadius = with(density) { 4.dp.toPx() }
-                        )
-                    ),
-                    modifier = Modifier.offset { IntOffset(dateX, dateY) }
-                )
+                    Text(
+                        text = dateText,
+                        color = Color(config.dateColor),
+                        fontSize = dateFontSp,
+                        fontWeight = if (config.dateBold) FontWeight.Bold else FontWeight.Normal,
+                        style = TextStyle(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.54f),
+                                offset = Offset(0f, with(density) { 2.dp.toPx() }),
+                                blurRadius = with(density) { 4.dp.toPx() }
+                            )
+                        ),
+                        modifier = Modifier.offset { IntOffset(dateX, dateY) }
+                    )
+                }
             }
 
             // Optional 3x3 alignment grid overlay (from AppSettings.showGrid)
@@ -306,9 +246,12 @@ fun WallpaperPreview(
     }
 
     if (showFrame) {
+        val screenAspectRatio = remember(context) {
+            getRealScreenAspectRatio(context)
+        }
         Box(
             modifier = modifier
-                .aspectRatio(9f / 19.5f)
+                .aspectRatio(screenAspectRatio)
                 .shadow(10.dp, RoundedCornerShape(24.dp))
                 .background(AppColors.SecondaryBg, RoundedCornerShape(24.dp))
                 .border(2.dp, AppColors.InactiveColor, RoundedCornerShape(24.dp))
@@ -321,6 +264,17 @@ fun WallpaperPreview(
             previewContent()
         }
     }
+}
+
+fun formatPreviewClock(clockFormat: String, is24Hour: Boolean): String {
+    val hourToken = if (is24Hour) "HH" else "hh"
+    val pattern = when (clockFormat) {
+        "HH:MM:SS" -> "$hourToken:mm:ss"
+        "HH.MM" -> "$hourToken.mm"
+        "HH/MM" -> "$hourToken/mm"
+        else -> "$hourToken:mm"
+    }
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date())
 }
 
 fun formatPreviewDate(format: String, allCaps: Boolean): String {
@@ -347,53 +301,27 @@ fun renderProjectThumbnail(
     canvas.drawColor(android.graphics.Color.parseColor("#121212"))
 
     val bgPath = data.originalImagePath
-    if (bgPath != null && File(bgPath).exists()) {
+    val bgForClock = if (bgPath != null && File(bgPath).exists()) {
         val bg = BitmapFactory.decodeFile(bgPath)
         if (bg != null) {
             drawCenterCrop(canvas, bg, width, height)
             bg.recycle()
         }
-    }
+        bitmap.copy(Bitmap.Config.ARGB_8888, false)
+    } else null
 
     // Clock
     val density = context.resources.displayMetrics.density
-    val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = config.fontColor
-        textSize = config.fontSize * width
-        textAlign = Paint.Align.CENTER
-        typeface = FontHelper.getTypeface(context, config.fontFamily)
-        alpha = (config.textOpacity * 255).toInt()
-        if (config.shadowEnabled) {
-            setShadowLayer(4f * density, 0f, 2f * density, android.graphics.Color.BLACK)
-        }
-    }
-    val x = (width / 2f) + (config.horizontalPos - 0.48f) * width * 2f
-    val clockY = config.verticalPos * height
-    val fm = clockPaint.fontMetrics
-    val y = clockY - fm.ascent
-    canvas.save()
-    val pivotY = clockY + (fm.descent - fm.ascent) / 2f
-    if (config.rotation != 0f) canvas.rotate(config.rotation, x, pivotY)
-    if (config.stretch != 1f) canvas.scale(1f, config.stretch, x, pivotY)
-    val kx = config.horizontalSkew + config.bottomSkewH * 0.5f
-    val ky = config.verticalSkew + config.leftSkew * 0.5f
-    if (kx != 0f || ky != 0f) {
-        val m = android.graphics.Matrix()
-        m.setSkew(kx, ky, x, pivotY)
-        canvas.concat(m)
-    }
-    if (config.edgeStrokeEnabled || config.strokeEnabled) {
-        val sPaint = Paint(clockPaint).apply {
-            color = android.graphics.Color.BLACK
-            style = Paint.Style.STROKE
-            strokeWidth = 3f * density
-            clearShadowLayer()
-        }
-        canvas.drawText("12:30", x, y, sPaint)
-    }
-    canvas.drawText("12:30", x, y, clockPaint)
-    canvas.restore()
-
+    ClockGlassRenderer.drawClockLayer(
+        canvas = canvas,
+        canvasWidth = width,
+        canvasHeight = height,
+        density = density,
+        timeText = formatPreviewClock(config.clockFormat, config.is24HourFormat),
+        config = config,
+        typeface = FontHelper.getTypeface(context, config.fontFamily),
+        backgroundBitmap = bgForClock
+    )
     // Foreground
     val fgPath = data.foregroundImagePath
     if (fgPath != null && File(fgPath).exists()) {
@@ -406,17 +334,19 @@ fun renderProjectThumbnail(
 
     // Date
     if (config.showDate) {
-        val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = config.dateColor
-            textSize = config.dateFontSize * width
-            typeface = Typeface.create(
-                Typeface.DEFAULT,
-                if (config.dateBold) Typeface.BOLD else Typeface.NORMAL
-            )
-        }
         val dateText = formatPreviewDate(config.dateFormat, config.dateAllCaps)
-        canvas.drawText(dateText, config.dateHorizontalPos * width, config.dateVerticalPos * height, datePaint)
+        ClockGlassRenderer.drawDateLayer(
+            canvas = canvas,
+            canvasWidth = width,
+            canvasHeight = height,
+            density = density,
+            dateText = dateText,
+            config = config,
+            backgroundBitmap = bgForClock,
+            alignTop = true
+        )
     }
+    bgForClock?.recycle()
 
     return bitmap
 }
@@ -434,4 +364,28 @@ private fun drawCenterCrop(canvas: android.graphics.Canvas, src: Bitmap, dstW: I
         Rect(0, top, src.width, top + newH)
     }
     canvas.drawBitmap(src, srcRect, Rect(0, 0, dstW, dstH), null)
+}
+
+private fun getRealScreenAspectRatio(context: Context): Float {
+    return try {
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? android.view.WindowManager
+        if (wm != null) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                val bounds = wm.maximumWindowMetrics.bounds
+                val w = minOf(bounds.width(), bounds.height()).toFloat()
+                val h = maxOf(bounds.width(), bounds.height()).toFloat()
+                if (w > 0f && h > 0f) return w / h
+            } else {
+                val dm = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                wm.defaultDisplay.getRealMetrics(dm)
+                val w = minOf(dm.widthPixels, dm.heightPixels).toFloat()
+                val h = maxOf(dm.widthPixels, dm.heightPixels).toFloat()
+                if (w > 0f && h > 0f) return w / h
+            }
+        }
+        9f / 19.5f
+    } catch (_: Exception) {
+        9f / 19.5f
+    }
 }
