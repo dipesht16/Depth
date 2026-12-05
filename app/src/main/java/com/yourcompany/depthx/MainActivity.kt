@@ -27,7 +27,6 @@ import com.yourcompany.depthx.data.service.SegmentationService
 import com.yourcompany.depthx.ui.screens.CropScreen
 import com.yourcompany.depthx.ui.screens.HomeScreen
 import com.yourcompany.depthx.ui.screens.MaskEditorScreen
-import com.yourcompany.depthx.ui.screens.OnboardingScreen
 import com.yourcompany.depthx.ui.screens.PreviewScreen
 import com.yourcompany.depthx.ui.screens.SettingsScreen
 import com.yourcompany.depthx.ui.screens.StudioScreen
@@ -49,7 +48,6 @@ class MainActivity : ComponentActivity() {
 }
 
 private object Routes {
-    const val ONBOARDING = "onboarding"
     const val HOME = "home"
     const val STUDIO = "studio"
     const val PREVIEW = "preview"
@@ -63,10 +61,7 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val navController = rememberNavController()
-    val startDestination = remember {
-        val settings = AppSettings.load(context)
-        if (settings.hasSeenOnboarding) Routes.HOME else Routes.ONBOARDING
-    }
+    val startDestination = Routes.HOME
 
     var homeRefreshSignal by remember { mutableIntStateOf(0) }
 
@@ -91,16 +86,6 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
             slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.Right, tween(300))
         }
     ) {
-        composable(Routes.ONBOARDING) {
-            OnboardingScreen(
-                onFinish = {
-                    navController.navigate(Routes.HOME) {
-                        popUpTo(Routes.ONBOARDING) { inclusive = true }
-                    }
-                }
-            )
-        }
-
         composable(Routes.HOME) {
             HomeScreen(
                 refreshSignal = homeRefreshSignal,
