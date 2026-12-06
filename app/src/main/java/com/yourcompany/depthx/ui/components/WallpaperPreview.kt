@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.yourcompany.depthx.data.model.WallpaperConfig
@@ -93,12 +94,19 @@ fun WallpaperPreview(
                         .crossfade(false)
                         .build()
                 }
+                val bgPainter = rememberAsyncImagePainter(bgRequest)
                 Image(
-                    painter = rememberAsyncImagePainter(bgRequest),
+                    painter = bgPainter,
                     contentDescription = "Wallpaper background",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
+                if (bgPainter.state is AsyncImagePainter.State.Loading) {
+                    WallpaperSkeletonBox(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(0.dp)
+                    )
+                }
             } else {
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -209,7 +217,7 @@ fun WallpaperPreview(
                         }
                     }
                 } else {
-                    val dateX = (config.dateHorizontalPos * widthPx).roundToInt()
+                    val dateOffsetX = ((config.dateHorizontalPos - 0.5f) * widthPx).roundToInt()
                     val dateY = (config.dateVerticalPos * heightPx).roundToInt()
                     val dateFontSp = with(density) { (config.dateFontSize * widthPx).toSp() }
 
@@ -218,6 +226,7 @@ fun WallpaperPreview(
                         color = Color(config.dateColor),
                         fontSize = dateFontSp,
                         fontWeight = if (config.dateBold) FontWeight.Bold else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
                         style = TextStyle(
                             shadow = Shadow(
                                 color = Color.Black.copy(alpha = 0.54f),
@@ -225,7 +234,9 @@ fun WallpaperPreview(
                                 blurRadius = with(density) { 4.dp.toPx() }
                             )
                         ),
-                        modifier = Modifier.offset { IntOffset(dateX, dateY) }
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .offset { IntOffset(dateOffsetX, dateY) }
                     )
                 }
             }

@@ -52,8 +52,8 @@ data class WallpaperConfig(
     // Date Widget
     val showDate: Boolean = false,
     val dateFontSize: Float = 0.034f,
-    val dateHorizontalPos: Float = 0.78f,
-    val dateVerticalPos: Float = 0.11f,
+    val dateHorizontalPos: Float = 0.50f,
+    val dateVerticalPos: Float = 0.205f,
     val dateColor: Int = -1, // 0xFFFFFFFF
     val dateFormat: String = "EEE, MMM dd",
     val dateAllCaps: Boolean = true,
@@ -151,8 +151,8 @@ data class WallpaperConfig(
                 foregroundPath = prefs.getString("foregroundPath", null),
                 showDate = prefs.getBoolean("showDate", false),
                 dateFontSize = prefs.getFloat("dateFontSize", 0.034f),
-                dateHorizontalPos = prefs.getFloat("dateHorizontalPos", 0.78f),
-                dateVerticalPos = prefs.getFloat("dateVerticalPos", 0.11f),
+                dateHorizontalPos = prefs.getFloat("dateHorizontalPos", 0.50f),
+                dateVerticalPos = prefs.getFloat("dateVerticalPos", 0.205f),
                 dateColor = prefs.getInt("dateColor", -1),
                 dateFormat = prefs.getString("dateFormat", "EEE, MMM dd") ?: "EEE, MMM dd",
                 dateAllCaps = prefs.getBoolean("dateAllCaps", true),

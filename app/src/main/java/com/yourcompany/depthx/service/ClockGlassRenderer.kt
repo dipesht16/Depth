@@ -219,7 +219,7 @@ object ClockGlassRenderer {
         val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = config.dateColor
             textSize = config.dateFontSize * canvasWidth
-            textAlign = Paint.Align.LEFT
+            textAlign = Paint.Align.CENTER
             typeface = Typeface.create(
                 Typeface.DEFAULT,
                 if (config.dateBold) Typeface.BOLD else Typeface.NORMAL

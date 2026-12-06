@@ -1,10 +1,15 @@
 
 package com.yourcompany.depthx
 
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -37,6 +42,20 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
         setContent {
             val initialTheme = remember { AppSettings.load(this).appTheme }
             var currentTheme by remember { mutableStateOf(initialTheme) }
@@ -101,6 +120,16 @@ private fun DepthXApp(onThemeChanged: (String) -> Unit) {
                         studioConfig = WallpaperConfig()
                         studioData = WallpaperData()
                     }
+                    navController.navigate(Routes.STUDIO)
+                },
+                onOpenRemoteWallpaper = { bgPath, fgPath, presetConfig ->
+                    editingProject = null
+                    studioConfig = presetConfig
+                    studioData = WallpaperData(
+                        originalImagePath = bgPath,
+                        sourceImagePath = bgPath,
+                        foregroundImagePath = fgPath
+                    )
                     navController.navigate(Routes.STUDIO)
                 },
                 onOpenSettings = {
